@@ -5,8 +5,22 @@
 *.key
 *.p12
 *.pfx
-*secret*
-*token*
+*.secret
+*.secrets
+*secret*.json
+*secret*.yaml
+*secret*.yml
+*secret*.txt
+*secret*.env
+*secret*.bak*
+*token*.json
+*token*.yaml
+*token*.yml
+*token*.txt
+*token*.env
+*token*.bak*
+secrets/
+tokens/
 rclone.conf
 
 # Runtime state, databases & agent-werkbestanden
@@ -16,8 +30,10 @@ rclone.conf
 *.sqlite*
 workboard_state.json
 workboard_history.jsonl
+WORKBOARD.lock
 .agents/
 .workboard/**/workboard_*
+.workboard/**/WORKBOARD.lock
 
 # Logs
 *.log
