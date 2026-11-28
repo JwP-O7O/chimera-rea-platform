@@ -17,17 +17,27 @@ DAG-workboard dat alles stuurt richting REA-STUDIO-MVP.
 | `apps/rea-studio/` | Het MVP-product zelf (start na NODE-1-AUDIT) |
 | `.workboard/rea-studio-mvp/` | Lokale DAG-boardstate (runtime; state-bestanden staan in .gitignore) |
 
-## Operationele loop
+## Operationele loop & Autonoom Werkboard
 
-`agents.md` regelt de globale disciplaine (anti-build-trap, maker-checker,
-context-isolatie, PLAN→EXECUTE→DEBUG→TEST→VERIFY). Elk nieuw board-item wordt
-aangemaakt via:
+`agents.md` regelt de globale discipline (anti-build-trap, maker-checker,
+context-isolatie, PLAN→EXECUTE→DEBUG→TEST→VERIFY). Het werkboard wordt beheerd via de CLI:
 
+```bash
+# Status & eerstvolgende READY-taak
+python3 packages/workboard-dag/dag_workboard_engine.py --dir .workboard/rea-studio-mvp status
+python3 packages/workboard-dag/dag_workboard_engine.py --dir .workboard/rea-studio-mvp next
+
+# Taak toevoegen, claimen of transitioneren (incl. docs-mirror sync)
+python3 packages/workboard-dag/dag_workboard_engine.py --dir .workboard/rea-studio-mvp --docs-md docs/WORKBOARD_REA_STUDIO_MVP.md add --title "..." --dedup-key "..."
+python3 packages/workboard-dag/dag_workboard_engine.py --dir .workboard/rea-studio-mvp --docs-md docs/WORKBOARD_REA_STUDIO_MVP.md claim TASK-NODE4-004 --actor hermes-orchestrator
+
+# Autonome werkboard-runner & Hermes cron monitor (0 tokens bij IDLE)
+python3 packages/workboard-dag/autonomous_workboard_runner.py --monitor
+python3 packages/workboard-dag/autonomous_workboard_runner.py --plan-next
+python3 packages/workboard-dag/autonomous_workboard_runner.py --run-hermes --dry-run
 ```
-python3 packages/workboard-dag/dag_workboard_engine.py --dir .workboard/rea-studio-mvp add ...
-```
 
-Board-kickoff: epic `REA-STUDIO-MVP`, Nodes 1–4 (audit → deploy/export-tests → auth+billing).
+Board-kickoff: epic `REA-STUDIO-MVP`, Nodes 1–5 (audit → deploy/export-tests → auth+billing & cyberagency-security).
 
 ## Herkomst
 

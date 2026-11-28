@@ -32,9 +32,12 @@ rclone.conf
 workboard_state.json
 workboard_history.jsonl
 WORKBOARD.lock
+AUTONOMOUS_RUNNER.lock
 .agents/
 .workboard/**/workboard_*
 .workboard/**/WORKBOARD.lock
+.workboard/**/AUTONOMOUS_RUNNER.lock
+reports/nightly/
 
 # Logs
 *.log

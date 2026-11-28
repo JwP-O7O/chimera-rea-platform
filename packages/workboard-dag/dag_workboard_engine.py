@@ -1291,17 +1291,235 @@ class DAGWorkboardEngine:
         return md_text
 
 
-if __name__ == "__main__":
-    engine = DAGWorkboardEngine()
-    snap = engine.get_snapshot(history_limit=5)
-    engine.render_workboard_markdown()
-    print(
-        json.dumps(
-            {
-                "revision_id": snap["revision_id"],
-                "status_counts": snap["status_counts"],
-                "tasks_total": len(snap["tasks"]),
-            },
-            indent=2,
-        )
+def _build_cli_parser() -> "argparse.ArgumentParser":
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        prog="dag_workboard_engine.py",
+        description="Chimera & REA Studio DAG Workboard Engine CLI",
     )
+    parser.add_argument(
+        "--dir",
+        dest="workboard_dir",
+        default=None,
+        help="Workboard directory containing workboard_state.json (e.g. .workboard/rea-studio-mvp)",
+    )
+    parser.add_argument(
+        "--schema",
+        dest="schema_path",
+        default=None,
+        help="Path to workboard_schema.json (defaults to schema next to engine)",
+    )
+    parser.add_argument(
+        "--docs-md",
+        dest="docs_md_path",
+        default=None,
+        help="Optional additional Markdown mirror path (e.g. docs/WORKBOARD_REA_STUDIO_MVP.md)",
+    )
+    parser.add_argument(
+        "--node-id",
+        dest="node_id",
+        default="local_s26u",
+        choices=["local_s26u", "hetzner_vps"],
+        help="Active node identifier",
+    )
+
+    sub = parser.add_subparsers(dest="command")
+
+    p_status = sub.add_parser("status", help="Show workboard JSON status snapshot")
+    p_status.add_argument("--history-limit", type=int, default=5)
+
+    sub.add_parser("next", help="List READY tasks with all dependencies satisfied")
+
+    p_add = sub.add_parser("add", help="Add a new DAG task")
+    p_add.add_argument("--title", required=True)
+    p_add.add_argument("--dedup-key", required=True)
+    p_add.add_argument("--task-id", default=None)
+    p_add.add_argument("--type", dest="task_type", default="EXECUTION")
+    p_add.add_argument("--priority", default="HIGH", choices=list(PRIORITY_ORDER.keys()))
+    p_add.add_argument("--agent", default="builder")
+    p_add.add_argument("--model", default="hermes-role")
+    p_add.add_argument("--depends-on", nargs="*", default=[])
+    p_add.add_argument("--artifact", default=None)
+    p_add.add_argument("--target", default=None)
+    p_add.add_argument("--actor", default="hermes-orchestrator")
+    p_add.add_argument("--reason", default="CLI task creation")
+
+    p_claim = sub.add_parser("claim", help="Claim a READY task (READY -> IN_PROGRESS)")
+    p_claim.add_argument("task_id")
+    p_claim.add_argument("--actor", default="hermes-orchestrator")
+    p_claim.add_argument("--reason", default="Claimed via CLI")
+
+    p_trans = sub.add_parser("transition", help="Transition a task to a new FSM status")
+    p_trans.add_argument("task_id")
+    p_trans.add_argument("new_status", choices=sorted(VALID_STATUSES))
+    p_trans.add_argument("--actor", default="hermes-orchestrator")
+    p_trans.add_argument("--reason", default="")
+    p_trans.add_argument("--artifact", default=None)
+    p_trans.add_argument("--findings-count", type=int, default=None)
+    p_trans.add_argument("--findings-summary", default=None)
+    p_trans.add_argument("--knowledge", action="append", default=[])
+
+    p_render = sub.add_parser("render", help="Render workboard Markdown mirror(s)")
+    p_render.add_argument("--out", action="append", default=[])
+
+    p_hb = sub.add_parser("heartbeat", help="Update node heartbeat telemetry")
+    p_hb.add_argument("--watchdog-status", default="HEALTHY")
+
+    return parser
+
+
+def _engine_from_cli_args(args: Any) -> Tuple[DAGWorkboardEngine, List[Path]]:
+    schema_p = Path(args.schema_path) if args.schema_path else Path(__file__).with_name("workboard_schema.json")
+    if args.workboard_dir:
+        wb_dir = Path(args.workboard_dir).resolve()
+        render_targets = [wb_dir / "workboard_render.md"]
+        if args.docs_md_path:
+            render_targets.append(Path(args.docs_md_path).resolve())
+        engine = DAGWorkboardEngine(
+            state_path=wb_dir / "workboard_state.json",
+            history_path=wb_dir / "workboard_history.jsonl",
+            schema_path=schema_p,
+            lock_path=wb_dir / "WORKBOARD.lock",
+            workboard_md_path=render_targets[0],
+            brain_md_path=None,
+            node_id=args.node_id,
+            seed_if_missing=False,
+        )
+        return engine, render_targets
+
+    # Default when --dir is omitted: prefer repo-local .workboard/rea-studio-mvp if present.
+    repo_wb = Path(__file__).resolve().parents[2] / ".workboard" / "rea-studio-mvp"
+    if (repo_wb / "workboard_state.json").is_file():
+        render_targets = [repo_wb / "workboard_render.md"]
+        if args.docs_md_path:
+            render_targets.append(Path(args.docs_md_path).resolve())
+        engine = DAGWorkboardEngine(
+            state_path=repo_wb / "workboard_state.json",
+            history_path=repo_wb / "workboard_history.jsonl",
+            schema_path=schema_p,
+            lock_path=repo_wb / "WORKBOARD.lock",
+            workboard_md_path=render_targets[0],
+            brain_md_path=None,
+            node_id=args.node_id,
+            seed_if_missing=False,
+        )
+        return engine, render_targets
+
+    engine = DAGWorkboardEngine(schema_path=schema_p, node_id=args.node_id)
+    render_targets = [engine.workboard_md_path]
+    if args.docs_md_path:
+        render_targets.append(Path(args.docs_md_path).resolve())
+    return engine, render_targets
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = _build_cli_parser()
+    args = parser.parse_args(argv)
+    engine, render_targets = _engine_from_cli_args(args)
+    cmd = args.command or "status"
+
+    if cmd == "status":
+        snap = engine.get_snapshot(history_limit=getattr(args, "history_limit", 5))
+        tasks = snap["tasks"]
+        out = {
+            "active_epic": snap["active_epic"],
+            "revision_id": snap["revision_id"],
+            "updated_at": snap["updated_at"],
+            "status_counts": snap["status_counts"],
+            "tasks_total": len(tasks),
+            "ready_tasks": [t["id"] for t in engine.get_next_ready_tasks()],
+            "in_progress_tasks": [tid for tid, t in tasks.items() if t.get("status") == "IN_PROGRESS"],
+            "review_tasks": [tid for tid, t in tasks.items() if t.get("status") == "REVIEW"],
+            "blocked_tasks": [tid for tid, t in tasks.items() if t.get("status") == "BLOCKED"],
+        }
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        return 0
+
+    if cmd == "next":
+        ready = engine.get_next_ready_tasks()
+        print(
+            json.dumps(
+                [
+                    {
+                        "id": t["id"],
+                        "title": t["title"],
+                        "priority": t["priority"],
+                        "assigned_agent": t["assigned_agent"],
+                        "output_artifact": t.get("output_artifact"),
+                        "depends_on": t.get("depends_on", []),
+                    }
+                    for t in ready
+                ],
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+        return 0
+
+    if cmd == "add":
+        with engine.lease_lock():
+            task = engine.add_task(
+                title=args.title,
+                dedup_key=args.dedup_key,
+                task_id=args.task_id,
+                task_type=args.task_type,
+                assigned_agent=args.agent,
+                assigned_model=args.model,
+                priority=args.priority,
+                depends_on=args.depends_on,
+                output_artifact=args.artifact,
+                target=args.target,
+                actor=args.actor,
+                reason=args.reason,
+            )
+            engine.render_workboard_markdown(render_targets)
+        print(json.dumps(task, indent=2, ensure_ascii=False))
+        return 0
+
+    if cmd == "claim":
+        with engine.lease_lock():
+            task = engine.transition_task(
+                args.task_id,
+                "IN_PROGRESS",
+                actor_model=args.actor,
+                reason=args.reason,
+            )
+            engine.render_workboard_markdown(render_targets)
+        print(json.dumps(task, indent=2, ensure_ascii=False))
+        return 0
+
+    if cmd == "transition":
+        with engine.lease_lock():
+            task = engine.transition_task(
+                args.task_id,
+                args.new_status,
+                actor_model=args.actor,
+                reason=args.reason,
+                output_artifact=args.artifact,
+                findings_count=args.findings_count,
+                findings_summary=args.findings_summary,
+                knowledge_notes=args.knowledge or None,
+            )
+            engine.render_workboard_markdown(render_targets)
+        print(json.dumps(task, indent=2, ensure_ascii=False))
+        return 0
+
+    if cmd == "render":
+        extra = [Path(p).resolve() for p in (args.out or [])]
+        targets = list(dict.fromkeys(render_targets + extra))
+        engine.render_workboard_markdown(targets)
+        print(json.dumps({"rendered": [str(p) for p in targets]}, indent=2, ensure_ascii=False))
+        return 0
+
+    if cmd == "heartbeat":
+        tel = engine.update_heartbeat(node_id=args.node_id, watchdog_status=args.watchdog_status)
+        print(json.dumps(tel, indent=2, ensure_ascii=False))
+        return 0
+
+    parser.print_help()
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
