@@ -1,0 +1,62 @@
+# REA Studio — nginx-serverblock (template)
+# Doel: studio.<domein> -> 127.0.0.1:8910 (container-loopback), TLS via certbot.
+# NOG NIET ACTIVEREN: subdomain-DNS-record + certificaat eerst issueren; activatie gaat pas
+# na groene NODE-3-testsuite en akkoord van JwP. (Bestaande vhosts orionx.nl,
+# scan.orionx.nl, agency.orionx.nl blijven onaangeroerd.)
+#
+# PLAATSVERVANGER VOORDAT JE ACTIVEERT:
+#   {{STUDIO_DOMAIN}}  bv. studio.orionx.nl
+#   {{CERT_DIR}}       /etc/letsencrypt/live/{{STUDIO_DOMAIN}}
+
+upstream rea_studio_app {
+    server 127.0.0.1:8910;
+    keepalive 8;
+}
+
+server {
+    listen 80;
+    server_name {{STUDIO_DOMAIN}};
+    location /.well-known/acme-challenge/ {
+        root /var/www/html;
+    }
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    server_name {{STUDIO_DOMAIN}};
+
+    ssl_certificate     {{CERT_DIR}}/fullchain.pem;
+    ssl_certificate_key {{CERT_DIR}}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    # basisbeveiligingsheaders (lijnt uit met NODE-4/5-discipline)
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    # webhooks (Stripe) mogen rustig zijn: leesbaar lichaam, redelijke limieten
+    location /webhooks/ {
+        proxy_pass http://rea_studio_app;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        client_max_body_size 256k;
+    }
+
+    location / {
+        proxy_pass http://rea_studio_app;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 60s;
+    }
+}

@@ -1,0 +1,35 @@
+# REA Studio MVP — docker-compose (NODE-2 artefact)
+# NOG NIET LIVE: alleen draaien na groene NODE-3-testsuite en expliciet akkoord van JwP.
+# Principe: app-container bind ALTIJD op 127.0.0.1; publiek verkeer alleen via host-nginx (TLS).
+services:
+  rea-studio:
+    build:
+      context: ../apps/rea-studio
+      dockerfile: Dockerfile
+    image: chimera/rea-studio:mvp
+    container_name: rea-studio-app
+    restart: unless-stopped
+    pull_policy: build
+    ports:
+      # host-loopback only: nginx-template (deploy/nginx/) proxyt hiernaar
+      - "127.0.0.1:8910:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      STUDIO_LISTEN: "0.0.0.0:8000"
+      DATABASE_URL: ${DATABASE_URL:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    security_opt:
+      - no-new-privileges:true
+    read_only: false
