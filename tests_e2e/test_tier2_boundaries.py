@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import base64
+import inspect
 import json
 import os
 import re
 import subprocess
 import time
 import types
+import urllib.error
 from pathlib import Path
 from typing import Any
 
@@ -26,18 +28,15 @@ def test_bva_f4_compose_rejects_wildcard_or_bare_port_binding(
     e2e: types.SimpleNamespace, tmp_path: Path
 ) -> None:
     compose_path = e2e.require_repo_file("deploy/docker-compose.yml")
-    raw_text = compose_path.read_text(encoding="utf-8")
-    assert "0.0.0.0:8910" not in raw_text, "Compose must not bind wildcard 0.0.0.0:8910"
-    assert not re.search(r"['\"\s-]8910:8910\b", raw_text), (
-        "Compose must not bind bare 8910:8910 without 127.0.0.1"
-    )
     data = e2e.parse_yaml_or_compose(compose_path, tmp_path)
-    for svc in (data.get("services") or {}).values():
-        for p in svc.get("ports") or []:
-            if isinstance(p, dict) and p.get("published") is not None:
-                assert str(p.get("host_ip", "")) == "127.0.0.1", (
-                    f"Every published host port must bind 127.0.0.1, got {p}"
-                )
+    total_ports = 0
+    for svc_name, svc in (data.get("services") or {}).items():
+        for p in e2e.normalize_compose_ports(svc):
+            total_ports += 1
+            assert p["host_ip"] == "127.0.0.1" and p["published"] is not None, (
+                f"Service {svc_name} port must explicitly bind 127.0.0.1:<published>:<target>, got {p['raw']!r}"
+            )
+    assert total_ports >= 1, "Compose must expose at least one 127.0.0.1-bound port"
 
 
 @pytest.mark.tier2
@@ -49,15 +48,17 @@ def test_bva_f4_compose_zero_collision_with_live_vps_ports(
     compose_path = e2e.require_repo_file("deploy/docker-compose.yml")
     data = e2e.parse_yaml_or_compose(compose_path, tmp_path)
     for svc_name, svc in (data.get("services") or {}).items():
-        for p in svc.get("ports") or []:
-            if isinstance(p, dict) and p.get("published") is not None:
-                pub = int(p["published"])
-            else:
-                parts = str(p).split(":")
-                pub = int(parts[-2]) if len(parts) >= 2 and parts[-2].isdigit() else 0
-            assert pub not in e2e.CONFLICTING_VPS_PORTS, (
-                f"Service {svc_name} port {pub} collides with active VPS ports {sorted(e2e.CONFLICTING_VPS_PORTS)}"
-            )
+        for p in e2e.normalize_compose_ports(svc):
+            pub = p["published"]
+            tgt = p["target"]
+            if pub is not None:
+                assert pub not in e2e.CONFLICTING_VPS_PORTS, (
+                    f"Service {svc_name} published port {pub} collides with active VPS ports {sorted(e2e.CONFLICTING_VPS_PORTS)}"
+                )
+            elif tgt is not None:
+                assert tgt not in e2e.CONFLICTING_VPS_PORTS, (
+                    f"Service {svc_name} bare port {tgt} collides with active VPS ports {sorted(e2e.CONFLICTING_VPS_PORTS)}"
+                )
 
 
 @pytest.mark.tier2
@@ -83,16 +84,43 @@ def test_bva_f4_compose_env_defaults_contain_no_live_secrets(e2e: types.SimpleNa
 @pytest.mark.e2e
 def test_bva_f4_compose_no_duplicate_top_level_yaml_keys(e2e: types.SimpleNamespace) -> None:
     compose_path = e2e.require_repo_file("deploy/docker-compose.yml")
-    top_keys: list[str] = []
-    for line in compose_path.read_text(encoding="utf-8").splitlines():
-        if not line or line.startswith((" ", "\t", "#", "-")):
-            continue
-        m = re.match(r"^([A-Za-z0-9_-]+)\s*:", line)
-        if m:
-            top_keys.append(m.group(1))
-    assert len(top_keys) == len(set(top_keys)), (
-        f"Duplicate top-level YAML keys found in docker-compose.yml: {top_keys}"
-    )
+    raw_text = compose_path.read_text(encoding="utf-8")
+    try:
+        import yaml  # type: ignore[import-untyped]
+
+        duplicates: list[str] = []
+
+        class _NoDupSafeLoader(yaml.SafeLoader):
+            pass
+
+        def _construct_mapping(loader: Any, node: Any, deep: bool = False) -> dict[Any, Any]:
+            mapping: dict[Any, Any] = {}
+            for key_node, value_node in node.value:
+                key = loader.construct_object(key_node, deep=deep)
+                if key in mapping:
+                    duplicates.append(f"{key!r} (line {key_node.start_mark.line + 1})")
+                mapping[key] = loader.construct_object(value_node, deep=deep)
+            return mapping
+
+        _NoDupSafeLoader.add_constructor(
+            yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
+            _construct_mapping,
+        )
+        yaml.load(raw_text, Loader=_NoDupSafeLoader)
+        assert not duplicates, (
+            f"Duplicate YAML mapping keys found in docker-compose.yml: {duplicates}"
+        )
+    except ImportError:
+        top_keys: list[str] = []
+        for line in raw_text.splitlines():
+            if not line or line.startswith((" ", "\t", "#", "-")):
+                continue
+            m = re.match(r"^([A-Za-z0-9_-]+)\s*:", line)
+            if m:
+                top_keys.append(m.group(1))
+        assert len(top_keys) == len(set(top_keys)), (
+            f"Duplicate top-level YAML keys found in docker-compose.yml: {top_keys}"
+        )
 
 
 @pytest.mark.tier2
@@ -119,9 +147,7 @@ def test_bva_f4_compose_config_fails_cleanly_on_corrupt_compose_copy(
 def test_bva_f5_nginx_docs_openapi_redoc_variants_blocked_404(e2e: types.SimpleNamespace) -> None:
     vhost_path = e2e.resolve_nginx_vhost_path()
     text = vhost_path.read_text(encoding="utf-8")
-    for endpoint in ("docs", "openapi.json", "redoc"):
-        assert endpoint in text, f"Missing Nginx block rule for /{endpoint}"
-    assert re.search(r"return\s+404\s*;", text), "Blocked docs endpoints must explicitly return 404"
+    e2e.assert_nginx_docs_blocked_404(text)
 
 
 @pytest.mark.tier2
@@ -605,12 +631,29 @@ def test_bva_f10_webhook_multi_v1_key_rotation_accepted(
 @pytest.mark.node4
 @pytest.mark.e2e
 def test_bva_f10_stripe_decimal_cents_no_float_rounding_drift(
-    e2e: types.SimpleNamespace, isolated_studio_env: Path
+    e2e: types.SimpleNamespace, isolated_studio_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     mod = e2e.resolve_billing_auth_module()
     fn = getattr(mod, "create_checkout_session", None)
     if not callable(fn):
         pytest.fail("[CONTRACT MISMATCH] billing_auth.py missing create_checkout_session")
+
+    def _extract_cents(payload: dict[str, Any]) -> Any:
+        for key in ("amount_cents", "unit_amount", "amount"):
+            if key in payload and payload[key] is not None:
+                return payload[key]
+        return None
+
+    for helper_name in ("eur_to_cents", "to_cents", "amount_to_cents", "decimal_to_cents"):
+        helper_fn = getattr(mod, helper_name, None)
+        if callable(helper_fn):
+            converted = helper_fn(19.99)
+            assert type(converted) is int and converted == 1999, (
+                f"{helper_name}(19.99) must return exact int 1999, got {converted!r}"
+            )
+
+    sig = inspect.signature(fn)
+    supports_amount = any(k in sig.parameters for k in ("amount_eur", "price_eur"))
 
     res = e2e.call_with_supported_kwargs(
         fn,
@@ -621,25 +664,80 @@ def test_bva_f10_stripe_decimal_cents_no_float_rounding_drift(
         amount_eur=19.99,
         price_eur=19.99,
     )
-    cents = res.get("amount_cents") or res.get("unit_amount")
-    if cents is not None:
-        assert int(cents) == 1999, f"Float drift detected: 19.99 became {cents} cents instead of 1999"
+    assert isinstance(res, dict), f"create_checkout_session must return dict, got {type(res).__name__}"
+    cents = _extract_cents(res)
+    assert cents is not None, (
+        f"create_checkout_session must return integer cents (amount_cents/unit_amount/amount), got {res}"
+    )
+    assert isinstance(cents, int) and not isinstance(cents, bool), (
+        f"Cents must be an integer, got {type(cents).__name__}: {cents!r}"
+    )
+    assert cents > 0, f"Checkout cents must be positive, got {cents}"
+    assert cents != 1998, f"Float drift detected: 19.99 became {cents} cents instead of 1999"
+    if supports_amount:
+        assert cents == 1999, f"Expected exact Decimal 19.99 -> 1999 cents, got {cents}"
 
-    for invalid_amt in (0.0, -10.0):
-        try:
-            bad_res = e2e.call_with_supported_kwargs(
-                fn,
-                tenant_id="ten_dec",
-                user_id="usr_dec",
-                plan="unknown_invalid_plan_xyz" if invalid_amt < 0 else "pro",
-                mode="sandbox",
-                amount_eur=invalid_amt,
-                price_eur=invalid_amt,
-            )
-            if "amount_cents" in bad_res:
-                assert int(bad_res["amount_cents"]) > 0
-        except ValueError:
-            pass
+    live_key = e2e.make_dummy_token("sk_", "live_", "decimal_check_001")
+    monkeypatch.setenv("STRIPE_API_KEY", live_key)
+    captured = e2e.patch_stripe_http(
+        monkeypatch,
+        status_code=200,
+        body={"id": "cs_live_dec_1", "url": "https://checkout.stripe.com/c/pay/cs_live_dec_1"},
+    )
+    live_res = e2e.call_with_supported_kwargs(
+        fn,
+        tenant_id="ten_dec_live",
+        user_id="usr_dec_live",
+        plan="pro",
+        mode="live",
+        api_key=live_key,
+        amount_eur=19.99,
+        price_eur=19.99,
+    )
+    assert isinstance(live_res, dict)
+    live_cents = _extract_cents(live_res)
+    if live_cents is not None:
+        assert isinstance(live_cents, int) and not isinstance(live_cents, bool) and live_cents != 1998
+        if supports_amount:
+            assert live_cents == 1999
+    if captured:
+        combined_bodies = " ".join(req.get("body_str", "") for req in captured)
+        assert "1998" not in combined_bodies, f"Float drift 1998 found in Stripe HTTP payload: {combined_bodies}"
+        if supports_amount:
+            assert "1999" in combined_bodies, f"Expected 1999 cents in Stripe HTTP payload: {combined_bodies}"
+
+    try:
+        bad_plan_res = e2e.call_with_supported_kwargs(
+            fn,
+            tenant_id="ten_dec",
+            user_id="usr_dec",
+            plan="unknown_invalid_plan_xyz",
+            mode="sandbox",
+        )
+    except ValueError:
+        pass
+    else:
+        assert isinstance(bad_plan_res, dict) and (
+            bad_plan_res.get("error") or bad_plan_res.get("ok") is False
+        ), f"Unknown plan must raise ValueError or return error/ok=False, got {bad_plan_res}"
+
+    amt_param = next((p for p in ("amount_eur", "price_eur") if p in sig.parameters), None)
+    if amt_param is not None:
+        for invalid_amt in (0.0, -10.0):
+            try:
+                bad_amt_res = fn(
+                    tenant_id="ten_dec",
+                    user_id="usr_dec",
+                    plan="pro",
+                    mode="sandbox",
+                    **{amt_param: invalid_amt},
+                )
+            except ValueError:
+                pass
+            else:
+                assert isinstance(bad_amt_res, dict) and (
+                    bad_amt_res.get("error") or bad_amt_res.get("ok") is False
+                ), f"Invalid amount {invalid_amt} must raise ValueError or return error/ok=False, got {bad_amt_res}"
 
 
 @pytest.mark.tier2
@@ -665,11 +763,13 @@ def test_bva_f10_stripe_live_mode_rejects_test_key_and_missing_key_without_sandb
                 mode="live",
                 api_key=bad_key,
             )
+        except (ValueError, RuntimeError, ConnectionError, OSError, urllib.error.URLError):
+            pass
+        else:
+            assert isinstance(res, dict), f"Expected dict error response or raised error, got {type(res).__name__}"
             url = str(res.get("checkout_url") or res.get("url") or "")
             assert "#sandbox" not in url, "Live mode with missing/test key must NEVER fall back to #sandbox"
             assert res.get("error") or res.get("ok") is False, f"Expected explicit failure, got {res}"
-        except Exception:
-            pass
 
 
 # =============================================================================
@@ -696,18 +796,34 @@ def test_bva_f12_workboard_lock_covered_by_gitignore(e2e: types.SimpleNamespace)
 @pytest.mark.hygiene
 @pytest.mark.e2e
 def test_bva_f12_env_example_contains_placeholders_only(e2e: types.SimpleNamespace) -> None:
-    candidates = [e2e.REPO_ROOT / ".env.example", e2e.REPO_ROOT / "deploy" / ".env.example"]
-    existing = [p for p in candidates if p.is_file()]
+    deploy_dir = e2e.REPO_ROOT / "deploy"
+    candidates = [
+        e2e.REPO_ROOT / ".env.example",
+        deploy_dir / ".env.example",
+        deploy_dir / ".env.template",
+        deploy_dir / "env.example",
+    ]
+    if deploy_dir.is_dir():
+        candidates.extend(sorted(deploy_dir.glob("*.env.example")))
+        candidates.extend(sorted(deploy_dir.glob("*.env.template")))
+    seen: set[Path] = set()
+    existing: list[Path] = []
+    for p in candidates:
+        if p.is_file() and p not in seen:
+            seen.add(p)
+            existing.append(p)
     if not existing:
-        # Compose itself must still exist if .env.example is absent
+        # Pre-NODE-2 fails as [MISSING ARTIFACT] on deploy/docker-compose.yml; post-NODE-2 requires an env template
         e2e.require_repo_file("deploy/docker-compose.yml")
-        return
+        pytest.fail("[MISSING ARTIFACT] Missing .env.example / deploy/.env.example env template")
     live_sk = e2e.make_dummy_token("sk_", "live_")
     live_wh = e2e.make_dummy_token("whsec_", "live_")
     aiza = e2e.make_dummy_token("AI", "za")
+    ghp = e2e.make_dummy_token("gh", "p_")
     for env_file in existing:
         text = env_file.read_text(encoding="utf-8")
-        assert live_sk not in text and live_wh not in text and aiza not in text
+        assert "=" in text and len(text.strip()) > 0, f"Env template {env_file} must define placeholder key=val entries"
+        assert live_sk not in text and live_wh not in text and aiza not in text and ghp not in text
 
 
 @pytest.mark.tier2

@@ -8,6 +8,7 @@ import re
 import subprocess
 import time
 import types
+import urllib.error
 from pathlib import Path
 from typing import Any
 
@@ -71,7 +72,7 @@ def test_scenario_s2_multitenant_isolation_and_forged_billing_defense(
     t_b = e2e.api_register_and_login(client, "s2b@studio.test", "ScenarioPass!456", "S2 Beta")
 
     export_post = e2e.find_app_route(client, "POST", ("export",))
-    export_get = e2e.find_app_route(client, "GET", ("export",))
+    export_get = e2e.find_app_route(client, "GET", ("export",), prefer_path_param=True)
     webhook_route = e2e.find_app_route(client, "POST", ("webhook",))
     assert export_post and export_get and webhook_route
 
@@ -97,7 +98,9 @@ def test_scenario_s2_multitenant_isolation_and_forged_billing_defense(
     basic_hdr = {"Authorization": f"Basic {base64.b64encode(b'admin:admin').decode('ascii')}"}
     assert client.post(export_post, json={"target": str(sample_repo_dir)}, headers=basic_hdr).status_code == 401
 
-    item_path = f"{export_get.split('{')[0].rstrip('/')}/{exp_id}"
+    item_path = re.sub(r"\{[^}]+\}", str(exp_id), export_get)
+    if "{" not in export_get:
+        item_path = f"{export_get.rstrip('/')}/{exp_id}"
     assert client.get(item_path, headers=t_a["headers"]).status_code == 200
     assert client.get(item_path, headers=t_b["headers"]).status_code in (401, 403, 404)
 
@@ -126,11 +129,24 @@ def test_scenario_s3_live_stripe_outage_fail_closed(
             mode="live",
             api_key=live_key,
         )
-        url = str(res.get("checkout_url") or res.get("url") or "")
-        assert "#sandbox" not in url
-        assert res.get("error") or res.get("ok") is False
-    except Exception:
+    except (ValueError, RuntimeError, ConnectionError, OSError, urllib.error.URLError):
         pass
+    else:
+        assert isinstance(res, dict), f"Expected dict error response or raised error, got {type(res).__name__}"
+        url = str(res.get("checkout_url") or res.get("url") or "")
+        assert "#sandbox" not in url, "Live Stripe 503 outage must NEVER fall back to #sandbox"
+        assert res.get("error") or res.get("ok") is False, f"Expected explicit failure, got {res}"
+
+    snap = e2e.get_tenant_billing_snapshot(client, tenant, tmp_path)
+    assert not any(v in ("pro", "paid", "enterprise", "team") for v in snap["plan_values"]), (
+        f"Unpaid tenant must remain free/unpaid after live Stripe 503 outage, got {snap}"
+    )
+    assert not any(v in ("active", "paid") for v in snap["status_values"]), (
+        f"Unpaid tenant billing status must not become active/paid after 503 outage, got {snap}"
+    )
+    assert re.search(r'"(?:plan|tier|subscription_plan)"\s*:\s*"pro"', snap["raw_text"]) is None, (
+        f"Unpaid tenant must not unlock pro plan after live 503 outage, got {snap}"
+    )
 
 
 @pytest.mark.tier4
@@ -200,17 +216,23 @@ def test_scenario_s6_release_hygiene_secret_scan_and_workboard_integrity(
         re.compile(e2e.make_dummy_token("gh", "p_[A-Za-z0-9]{20,}")),
         re.compile(e2e.make_dummy_token("-----", "BEGIN ", "(?:RSA |EC |OPENSSH )?", "PRIVATE ", "KEY-----")),
     ]
-    for sub in ("apps", "packages", "deploy", "tests", "docs"):
-        root = e2e.REPO_ROOT / sub
-        if not root.exists():
+    excluded_dirs = {".git", ".workboard", "tests_e2e", "__pycache__", ".pytest_cache", "node_modules", ".venv"}
+    for entry in sorted(e2e.REPO_ROOT.iterdir()):
+        if entry.name in excluded_dirs:
             continue
-        for p in root.rglob("*"):
-            if not p.is_file() or p.suffix.lower() in (".png", ".jpg", ".pyc", ".db"):
+        files_to_scan = [entry] if entry.is_file() else sorted(entry.rglob("*"))
+        for p in files_to_scan:
+            if not p.is_file():
+                continue
+            rel_parts = p.relative_to(e2e.REPO_ROOT).parts
+            if any(part in excluded_dirs for part in rel_parts):
+                continue
+            if p.suffix.lower() in (".png", ".jpg", ".pyc", ".db"):
                 continue
             text = p.read_text(encoding="utf-8", errors="ignore")
             for pat in secret_patterns:
                 assert not pat.search(text), f"Secret hit in {p}: {pat.pattern}"
-            if sub in ("apps", "packages", "deploy", "tests"):
+            if rel_parts and rel_parts[0] in ("apps", "packages", "deploy", "tests"):
                 for marker in e2e.EXCLUDED_SOURCE_MARKERS:
                     assert marker not in text, f"Excluded asset marker {marker} in {p}"
 
@@ -223,7 +245,7 @@ def test_scenario_s6_release_hygiene_secret_scan_and_workboard_integrity(
     assert ls_proc.returncode == 0
     for f in ls_proc.stdout.splitlines():
         assert not f.endswith((".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3"))
-        assert Path(f).name not in ("workboard_state.json", "workboard_history.jsonl", "WORKBOARD.lock")
+        assert Path(f).name not in ("workboard_state.json", "workboard_history.jsonl", "WORKBOARD.lock", ".env")
 
     ign_proc = subprocess.run(
         ["git", "-C", str(e2e.REPO_ROOT), "check-ignore", "-q", ".workboard/rea-studio-mvp/WORKBOARD.lock"],

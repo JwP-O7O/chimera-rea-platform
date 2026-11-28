@@ -73,7 +73,9 @@ def test_f4_docker_compose_healthcheck_targets_health_endpoint(e2e: types.Simple
     test_cmd = hc.get("test")
     assert test_cmd, "rea-studio compose service must define a healthcheck"
     joined = " ".join(test_cmd) if isinstance(test_cmd, list) else str(test_cmd)
-    assert "/health" in joined, f"Healthcheck must probe /health, got {joined!r}"
+    assert re.search(r"/health(?![A-Za-z0-9_-])", joined), (
+        f"Healthcheck must probe /health, got {joined!r}"
+    )
 
 
 @pytest.mark.tier1
@@ -134,7 +136,7 @@ def test_f5_nginx_vhost_domain_upstream_and_tls_directives(e2e: types.SimpleName
     vhost_path = e2e.resolve_nginx_vhost_path()
     text = vhost_path.read_text(encoding="utf-8")
     assert "studio.orionx.nl" in text
-    assert "http://127.0.0.1:8910" in text
+    e2e.assert_nginx_upstream_8910(text)
     assert re.search(r"listen\s+[^;]*443\s+ssl", text), "Nginx template must configure TLS on port 443"
     assert "ssl_certificate" in text and "ssl_certificate_key" in text
     assert "301" in text and "https://" in text
@@ -255,14 +257,17 @@ def test_f6_rea_mcp_retains_mit_attribution_notice(e2e: types.SimpleNamespace) -
 @pytest.mark.node3
 @pytest.mark.e2e
 def test_f6_rea_mcp_wraps_rea_agents_and_evidence(e2e: types.SimpleNamespace, sample_repo_dir: Path) -> None:
+    _mod, export_fn, _rel = e2e.resolve_export_pipeline()
     pkg_dir = e2e.resolve_first_existing_dir(["packages/rea-mcp"], "packages/rea-mcp")
-    py_texts = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in pkg_dir.rglob("*.py"))
+    py_files = list(pkg_dir.rglob("*.py"))
+    if not py_files:
+        pytest.fail("[MISSING ARTIFACT] packages/rea-mcp/ contains no Python files yet")
+    py_texts = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in py_files)
     assert "rea" in py_texts.lower(), "packages/rea-mcp must wire rea CLI/rea-agents"
     assert any(tok in py_texts.lower() for tok in ("rea-agents", "chimera", "evidence", "verify")), (
         "packages/rea-mcp must integrate rea-agents / chimera-harness evidence or verification patterns"
     )
 
-    _mod, export_fn, _rel = e2e.resolve_export_pipeline()
     res = e2e.invoke_export_pipeline(export_fn, str(sample_repo_dir))
     artifacts = e2e.extract_export_artifacts(res)
     assert artifacts["mcp_config"], "Export pipeline must include lazy mcp_config"
@@ -381,6 +386,10 @@ def test_f8_export_pipeline_local_repo_produces_all_five_artifacts(
     artifacts = e2e.extract_export_artifacts(res)
     for key in ("canvas", "openapi", "agents_md", "cursorrules", "mcp_config"):
         assert artifacts[key], f"Missing or empty export artifact: {key}"
+    serialized = json.dumps(artifacts, ensure_ascii=False)
+    assert any(tok in serialized for tok in ("/health", "/items", "Sample Service", "sample_fastapi_js_repo")), (
+        "Exported artifacts must reflect target repo content, not a static stub"
+    )
 
 
 @pytest.mark.tier1
@@ -397,7 +406,11 @@ def test_f8_export_openapi_artifact_is_valid_openapi_3x(
     assert isinstance(openapi, dict)
     assert str(openapi.get("openapi", "")).startswith("3."), f"Expected OpenAPI 3.x, got {openapi.get('openapi')!r}"
     assert isinstance(openapi.get("info"), dict) and openapi["info"].get("title")
-    assert isinstance(openapi.get("paths"), dict) and len(openapi["paths"]) >= 1
+    paths = openapi.get("paths")
+    assert isinstance(paths, dict) and len(paths) >= 1
+    assert any("health" in p.lower() or "items" in p.lower() for p in paths), (
+        f"OpenAPI paths must reflect sample_repo_dir routes (/health, /items), got {list(paths.keys())}"
+    )
 
 
 @pytest.mark.tier1
@@ -414,6 +427,10 @@ def test_f8_export_canvas_artifact_is_valid_graph(e2e: types.SimpleNamespace, sa
     edges = canvas.get("edges")
     assert isinstance(nodes, list) and len(nodes) >= 1, "Canvas graph must contain nodes"
     assert isinstance(edges, list), "Canvas graph must contain edges list"
+    canvas_dump = json.dumps(canvas, ensure_ascii=False).lower()
+    assert any(tok in canvas_dump for tok in ("sample", "app.py", "frontend", "health", "items", "fastapi")), (
+        "Canvas graph must reflect target repository components"
+    )
 
 
 @pytest.mark.tier1
@@ -429,6 +446,10 @@ def test_f8_export_agents_md_and_cursorrules_are_substantive(
     cursorrules = str(artifacts["cursorrules"])
     assert len(agents_md.strip()) >= 20 and "#" in agents_md
     assert len(cursorrules.strip()) >= 20
+    combined_lower = f"{agents_md}\n{cursorrules}".lower()
+    assert any(tok in combined_lower for tok in ("sample", "fastapi", "health", "items", "app.py")), (
+        "AGENTS.md / .cursorrules must reflect target repository context"
+    )
 
 
 @pytest.mark.tier1
@@ -442,6 +463,10 @@ def test_f8_export_pipeline_url_input_offline_server(
     artifacts = e2e.extract_export_artifacts(res)
     for key in ("canvas", "openapi", "agents_md", "cursorrules", "mcp_config"):
         assert artifacts[key], f"URL export missing artifact: {key}"
+    openapi_dump = json.dumps(artifacts["openapi"], ensure_ascii=False)
+    assert "/health" in openapi_dump or "Local Mock Target" in openapi_dump or "Sample Target" in openapi_dump, (
+        "URL export OpenAPI must reflect fetched offline HTTP target"
+    )
 
 
 # =============================================================================
@@ -491,8 +516,13 @@ def test_f9_passwords_stored_with_salted_scrypt_or_pbkdf2(
         conn.close()
 
     assert raw_secret_pw not in dumped_rows, "Plaintext password must NEVER be stored in DB"
-    assert any(alg in dumped_rows.lower() for alg in ("scrypt", "pbkdf2", "argon2", "$")), (
-        "Stored password hash must use salted scrypt/pbkdf2/argon2 encoding"
+    dumped_lower = dumped_rows.lower()
+    has_real_hash = (
+        any(alg in dumped_lower for alg in ("scrypt", "pbkdf2", "argon2", "$2a$", "$2b$", "$2y$", "$argon2"))
+        or re.search(r"[0-9a-f]{32,}[$:][0-9a-f]{32,}", dumped_lower) is not None
+    )
+    assert has_real_hash, (
+        "Stored password hash must use salted scrypt/pbkdf2/argon2/bcrypt encoding"
     )
 
 
@@ -532,7 +562,7 @@ def test_f9_tenant_isolation_denies_cross_tenant_resource_access(
     export_id = created.get("export_id") or created.get("id") or created.get("job_id")
     assert export_id, f"Export creation must return export_id/id: {created}"
 
-    get_route = e2e.find_app_route(client, "GET", ("export",))
+    get_route = e2e.find_app_route(client, "GET", ("export",), prefer_path_param=True)
     assert get_route, "Missing GET export route on FastAPI app"
     item_path = re.sub(r"\{[^}]+\}", str(export_id), get_route)
     if "{" not in get_route:
@@ -689,8 +719,21 @@ def test_f10_stripe_webhook_idempotent_entitlement_upgrade(
     r2 = client.post(webhook_path, content=raw, headers={"Stripe-Signature": sig, "Content-Type": "application/json"})
     assert r1.status_code == 200, r1.text
     assert r2.status_code == 200, r2.text
+    d1 = r1.json()
     d2 = r2.json()
-    assert d2.get("duplicate") is True or d2.get("processed") is False or d2.get("idempotent") is True or d2.get("status") in ("duplicate", "already_processed", "ok")
+    assert not d1.get("duplicate"), f"First webhook delivery must not be marked duplicate: {d1}"
+    dup_status = str(d2.get("status", "")).lower()
+    assert (
+        d2.get("duplicate") is True
+        or d2.get("already_processed") is True
+        or d2.get("processed") is False
+        or d2.get("idempotent") is True
+        or dup_status in ("duplicate", "already_processed", "ignored", "idempotent")
+    ), f"Duplicate webhook delivery must report explicit idempotent/duplicate status, got {d2}"
+    snap = e2e.get_tenant_billing_snapshot(client, tenant, tmp_path)
+    assert any(v in ("pro", "active", "paid") for v in snap["plan_values"] + snap["status_values"]) or (
+        '"pro"' in snap["raw_text"]
+    ), f"Expected upgraded tenant entitlement after webhook, got {snap}"
 
 
 # =============================================================================
@@ -725,12 +768,17 @@ def test_f12_repo_secret_scan_zero_real_credentials(e2e: types.SimpleNamespace) 
     ]
     hits: list[str] = []
     scanned = 0
-    for sub in ("apps", "packages", "deploy", "tests", "docs"):
-        root = e2e.REPO_ROOT / sub
-        if not root.exists():
+    excluded_dirs = {".git", ".workboard", "tests_e2e", "__pycache__", ".pytest_cache", "node_modules", ".venv"}
+    for entry in sorted(e2e.REPO_ROOT.iterdir()):
+        if entry.name in excluded_dirs:
             continue
-        for path in root.rglob("*"):
-            if not path.is_file() or path.suffix.lower() in (".png", ".jpg", ".pyc", ".db"):
+        files_to_scan = [entry] if entry.is_file() else sorted(entry.rglob("*"))
+        for path in files_to_scan:
+            if not path.is_file():
+                continue
+            if any(part in excluded_dirs for part in path.relative_to(e2e.REPO_ROOT).parts):
+                continue
+            if path.suffix.lower() in (".png", ".jpg", ".pyc", ".db"):
                 continue
             scanned += 1
             text = path.read_text(encoding="utf-8", errors="ignore")
@@ -757,9 +805,9 @@ def test_f12_no_runtime_db_or_workboard_state_tracked_in_git(e2e: types.SimpleNa
         f
         for f in tracked
         if f.endswith((".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3"))
-        or Path(f).name in ("workboard_state.json", "workboard_history.jsonl", "WORKBOARD.lock")
+        or Path(f).name in ("workboard_state.json", "workboard_history.jsonl", "WORKBOARD.lock", ".env")
     ]
-    assert not forbidden, f"Runtime DB/workboard state files must not be tracked in git: {forbidden}"
+    assert not forbidden, f"Runtime DB/workboard/.env files must not be tracked in git: {forbidden}"
 
 
 @pytest.mark.tier1
@@ -792,7 +840,15 @@ def test_f12_tests_rea_studio_exports_suite_present_and_passes(
 ) -> None:
     export_test_file = e2e.require_repo_file("tests/test_rea_studio_exports.py")
     proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", str(export_test_file)],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-o",
+            f"cache_dir={tmp_path / 'pytest_cache'}",
+            str(export_test_file),
+        ],
         cwd=str(e2e.REPO_ROOT),
         capture_output=True,
         text=True,

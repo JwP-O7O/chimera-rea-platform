@@ -12,14 +12,14 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-SKILLS_DIR = "/root/orionx/ops/cyberagency_skills"
+DEFAULT_SKILLS_DIR = Path(__file__).resolve().parent
+SKILLS_DIR = os.environ.get("CYBERAGENCY_SKILLS_DIR", str(DEFAULT_SKILLS_DIR))
 REGISTRY_FILE = os.path.join(SKILLS_DIR, "skills_registry.json")
 
-Path(SKILLS_DIR).mkdir(parents=True, exist_ok=True)
 
 class SkillManager:
-    def __init__(self, skills_dir=SKILLS_DIR):
-        self.skills_dir = skills_dir
+    def __init__(self, skills_dir=None):
+        self.skills_dir = str(skills_dir or os.environ.get("CYBERAGENCY_SKILLS_DIR") or DEFAULT_SKILLS_DIR)
         self.registry_file = os.path.join(self.skills_dir, "skills_registry.json")
         self.skills = {}
         self.load_registry()
@@ -36,6 +36,7 @@ class SkillManager:
             self.skills = {}
 
     def save_registry(self):
+        Path(self.skills_dir).mkdir(parents=True, exist_ok=True)
         with open(self.registry_file, "w") as f:
             json.dump(self.skills, f, indent=2)
 
@@ -66,13 +67,42 @@ class SkillManager:
         if not skill_info:
             return {"status": "ERROR", "message": f"Skill '{skill_id}' not found in registry."}
 
-        file_path = skill_info["file_path"]
-        if not os.path.exists(file_path):
-            return {"status": "ERROR", "message": f"Skill file '{file_path}' does not exist."}
+        raw_path = skill_info.get("file_path")
+        if not isinstance(raw_path, str) or not raw_path.strip() or "\0" in raw_path:
+            return {"status": "ERROR", "message": f"Invalid skill file path for '{skill_id}'."}
+
+        raw_path = raw_path.strip()
+        if ".." in Path(raw_path).parts:
+            return {"status": "ERROR", "message": f"Path traversal rejected for skill '{skill_id}': '{raw_path}'."}
+
+        skills_dir_abs = Path(os.path.abspath(self.skills_dir))
+        if any(ancestor.is_symlink() for ancestor in (skills_dir_abs, *skills_dir_abs.parents)):
+            return {"status": "ERROR", "message": f"Symlink path rejected for skills_dir: '{self.skills_dir}'."}
+
+        candidate = raw_path if os.path.isabs(raw_path) else os.path.join(self.skills_dir, raw_path)
+        candidate_abs = Path(os.path.abspath(candidate))
+        if any(ancestor.is_symlink() for ancestor in (candidate_abs, *candidate_abs.parents)):
+            return {"status": "ERROR", "message": f"Symlink path rejected for skill '{skill_id}': '{raw_path}'."}
+
+        real_skills_dir = os.path.realpath(skills_dir_abs)
+        real_file_path = os.path.realpath(candidate_abs)
+        try:
+            contained = os.path.commonpath([real_skills_dir, real_file_path]) == real_skills_dir
+        except ValueError:
+            contained = False
+
+        if not contained or real_file_path == real_skills_dir:
+            return {
+                "status": "ERROR",
+                "message": f"Skill path '{raw_path}' escapes skills directory '{real_skills_dir}'.",
+            }
+
+        if not os.path.isfile(real_file_path):
+            return {"status": "ERROR", "message": f"Skill file '{real_file_path}' does not exist."}
 
         # Dynamically import module
         try:
-            spec = importlib.util.spec_from_file_location(skill_id, file_path)
+            spec = importlib.util.spec_from_file_location(skill_id, real_file_path)
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             

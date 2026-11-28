@@ -1,26 +1,40 @@
-# REA Studio MVP — docker-compose (NODE-2 artefact)
-# NOG NIET LIVE: alleen draaien na groene NODE-3-testsuite en expliciet akkoord van JwP.
-# Principe: app-container bind ALTIJD op 127.0.0.1; publiek verkeer alleen via host-nginx (TLS).
+# REA Studio MVP — docker-compose (NODE-2 artifact)
+# NOT LIVE: deploy only after full verification and explicit operator approval.
+# Principle: app container binds ONLY to 127.0.0.1; public traffic enters via host Nginx (TLS).
+
 services:
   rea-studio:
     build:
-      context: ../apps/rea-studio
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: deploy/Dockerfile
     image: chimera/rea-studio:mvp
     container_name: rea-studio-app
     restart: unless-stopped
     pull_policy: build
     ports:
-      # host-loopback only: nginx-template (deploy/nginx/) proxyt hiernaar
+      # Host loopback only: deploy/nginx/studio.orionx.nl.conf proxies to 127.0.0.1:8910
       - "127.0.0.1:8910:8000"
     environment:
       APP_ENV: ${APP_ENV:-production}
-      STUDIO_LISTEN: "0.0.0.0:8000"
+      ENABLE_PUBLIC_DOCS: ${ENABLE_PUBLIC_DOCS:-0}
+      REA_STUDIO_DB_PATH: ${REA_STUDIO_DB_PATH:-/data/rea_studio.db}
+      DATABASE_PATH: ${DATABASE_PATH:-/data/rea_studio.db}
       DATABASE_URL: ${DATABASE_URL:-}
+      REA_AUTH_SECRET: ${REA_AUTH_SECRET:-}
+      STRIPE_MODE: ${STRIPE_MODE:-sandbox}
+      STRIPE_API_KEY: ${STRIPE_API_KEY:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    volumes:
+      - rea_studio_data:/data
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/healthz"]
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -33,3 +47,6 @@ services:
     security_opt:
       - no-new-privileges:true
     read_only: false
+
+volumes:
+  rea_studio_data: {}

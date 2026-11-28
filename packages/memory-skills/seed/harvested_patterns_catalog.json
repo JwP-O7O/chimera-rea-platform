@@ -1,0 +1,206 @@
+[
+  {
+    "core_architecture_summary": "The Universal Prompt Evolution Engine v5.0 is an asynchronous, multi-model genetic loop using Pareto optimization. It decouples prompt optimization from a single model, evaluating candidate prompts in parallel across a target model matrix via a unified LiteLLM router. It calculates a Cross-Model Pareto Score balancing maximum output quality, minimal token length, and low variance across model families. Key architectural components include a Meta-Agent for cross-model root-cause reflection and multi-parent crossover, a Unified Target Router, a Multi-Judge Evaluator (combining regex hard penalties and dual-judge LLM consensus), and a Genetic Controller with holdout validation to prevent overfitting.",
+    "extracted_prompts_or_rules": [
+      "DIRECTE EXECUTIE & INSTRUCTIE-GEHOORZAAMHEID: Elimineer alle meta-opmerkingen, beleefdheidsintroducties ('Natuurlijk', 'Hier is...'), verontschuldigingen of ongevraagde disclaimers.",
+      "PROACTIEVE FEATURE-MOTOR & CONTINUE EVOLUTIE: Sluit elk inhoudelijk antwoord verplicht af met de sectie '🚀 [EVOLUTIE & FEATURE PROPOSITIES]'. Formuleer 2 tot 3 concrete uitbreidingen.",
+      "CONTEXTUELE & STACK-ADAPTATIE: Stem alle shell-commando's, configuraties en code-artefacten naadloos af op de gedetecteerde stack.",
+      "STRIKTE STRUCTUUR & AUTONOME ZELF-CORRECTIE: Begin regel 1 direct met de inhoudelijke kern. Verifieer vóór verzending in-memory of aan regels is voldaan; corrigeer afwijkingen direct."
+    ],
+    "recommended_dag_task": {
+      "assigned_model": "gemini-4-carbon",
+      "dedup_key": "harness-harvest-v5-pareto",
+      "priority": "HIGH",
+      "thinking_level": "high",
+      "title": "Implement Cross-Model Pareto Scoring and Variance Penalties"
+    },
+    "source_name": "Universele Prompt Evolution Engine v5.0.docx.txt",
+    "top_patterns": [
+      {
+        "description": "Optimizes prompts simultaneously for output quality, concise token length, and low performance variance across heterogeneous models.",
+        "harness_integration": "Integrate a multi-objective scoring function where variance penalty enforces model-agnostic instructions.",
+        "pattern_name": "Cross-Model Pareto Optimization"
+      },
+      {
+        "description": "Uses two heterogeneous LLM judges to score outputs, combining deterministic regex filtering with weighted LLM grading to eliminate bias.",
+        "harness_integration": "Implement a scoring layer that blends deterministic hard penalties (e.g., polite intros) with an ensembled judge consensus.",
+        "pattern_name": "Dual-Judge Consensus Evaluator"
+      },
+      {
+        "description": "Diagnoses failures per model, then merges the strongest universal instructions from top parent prompts via a meta-agent crossover step.",
+        "harness_integration": "Include an evolution step where a meta-agent reflects on target failures and recombines the best traits of top performing elites.",
+        "pattern_name": "Multi-Parent Crossover & Root-Cause Reflection"
+      },
+      {
+        "description": "Validates top candidate prompts against an unseen benchmark holdout suite across all target models to prevent overfitting.",
+        "harness_integration": "Add an anti-overfit gate in the controller loop that runs candidates on an independent holdout set before accepting the new elite prompt.",
+        "pattern_name": "Multi-Model Holdout Validation"
+      },
+      {
+        "description": "Uses string similarity or token overlap to reject candidate prompts that are semantically too similar to the existing population.",
+        "harness_integration": "Apply a diversity threshold filter to candidate generations before running expensive benchmark evaluations.",
+        "pattern_name": "Semantic Diversity Filtering"
+      }
+    ]
+  },
+  {
+    "core_architecture_summary": "Synapse Prime (v2.0, Aug 2025) is an autonomous, self-optimizing multi-agent platform designed around the 'Synapse Hybride' architecture. It marries an enterprise-grade microservice infrastructure (Kubernetes, PostgreSQL, Redis, CI/CD, derived from BaasBot) with a dynamic agent-swarm execution core (derived from AgentZeroDH and Agent-Platform). Orchestrated by 'Agent Zero', the system generates dynamic dependency graphs (DAGs) and spins up ephemeral worker pods. Its multi-model intelligence layer strategically bifurcates compute: a primary frontier reasoning model (Gemini Interactions API) handles complex planning and meta-orchestration, while local/hyper-mode LLMs (via Ollama) handle high-throughput, low-latency, cost-sensitive, and privacy-critical tasks. Swarm communication is grounded in the 'Synaptische Werkruimte' (a centralized real-time Redis/Postgres state store), fortified by a 'Guardian-First' security authority, and logged from inception via granular XAI hooks to enable full explainability, counterfactual debugging, and continuous self-refinement ('Operation Bootstrap').",
+    "extracted_prompts_or_rules": [
+      "Guardian-First Execution Protocol: Enforce ethical, security, and operational guardrail verification before executing any agent action, tool invocation, or external write.",
+      "Strict Role-Specialized Division of Labor: Decouple responsibilities into dedicated agent personas (Orchestrator, Dev, Test, Doc, Scout, Guardian, Meta) to prevent prompt bloat and cross-domain hallucinations.",
+      "Universal XAI & Structured Telemetry: Every LLM invocation, tool call, and state mutation must emit structured telemetry records from inception to support root-cause analysis and counterfactual auditability.",
+      "Tiered Cognitive Routing: Classify tasks dynamically—route architectural synthesis and high-level reasoning to primary frontier models, and offload repetitive data manipulation, extraction, or privacy-critical jobs to local or lightweight worker models.",
+      "Operation Bootstrap (Autonomous Evolution): Systems must be architected to self-evaluate, automatically converting runtime test failures and external user feedback into structured backlog items for self-healing and progressive enhancement."
+    ],
+    "recommended_dag_task": {
+      "assigned_model": "gemini-4-argon",
+      "dedup_key": "harness-harvest-synapse-hybrid-router-workspace",
+      "priority": "HIGH",
+      "thinking_level": "high",
+      "title": "Implement Synapse Hybrid Cognitive Router and Synaptic Workspace State Store in AI Harness"
+    },
+    "source_name": "Synapse Prime",
+    "top_patterns": [
+      {
+        "description": "Pre-execution evaluation pipeline where specialized Guardian validation hooks inspect proposed actions, shell invocations, and tool arguments against safety, compliance, and privacy constraints before granting execution permissions.",
+        "harness_integration": "Integrate as a pre-tool execution interceptor within the TargetPlatform AI harness runtime, enforcing zero-trust validation and security boundaries prior to tool dispatch.",
+        "pattern_name": "Guardian-First Pre-Execution Policy Gate"
+      },
+      {
+        "description": "Dual-layer model dispatch separating high-order cognitive planning (Gemini Interactions API) from high-speed, cost-effective, or privacy-sensitive micro-executions (local Ollama or lighter model tiers).",
+        "harness_integration": "Add cognitive routing middleware in the TargetPlatform harness task dispatcher that inspects node metadata (complexity, privacy level, token budget) and routes to either frontier Gemini or fast local models.",
+        "pattern_name": "Hybrid Tiered Cognitive Model Routing"
+      },
+      {
+        "description": "A centralized real-time shared state and message bus (Redis Pub/Sub & state cache + persistent PostgreSQL) allowing ephemeral agent swarms to exchange context, blackboard scratchpads, and synchronization signals without polluting conversational prompt windows.",
+        "harness_integration": "Deploy a unified Synaptic State bus in the harness core, providing agents with low-latency key-value scratchpads and event emission channels for multi-agent DAG collaboration.",
+        "pattern_name": "Synaptic Workspace (Centralized Real-Time State Bus)"
+      },
+      {
+        "description": "End-to-end telemetry instrumentation wrapping all agent decisions, tool arguments, model responses, and state deltas into structured JSON event streams to enable explainable AI (XAI) and counterfactual analysis.",
+        "harness_integration": "Instrument the harness runner with structured lifecycle hooks that pipe execution traces into an auditable event store for dashboard inspection and autonomous post-mortem evaluation.",
+        "pattern_name": "Structured XAI & Traceability Telemetry Engine"
+      },
+      {
+        "description": "A dedicated supervisor feedback loop (Meta-Agent) that inspects execution metrics, failure rates, and agent outputs to autonomously propose prompt refinements, dependency graph adjustments, and new specialist agent definitions.",
+        "harness_integration": "Establish an asynchronous meta-evaluation loop within the harness DAG engine that analyzes completed run logs and outputs optimization recommendations to the backlog.",
+        "pattern_name": "Meta-Agent Self-Optimization & Bootstrap Loop"
+      }
+    ]
+  },
+  {
+    "core_architecture_summary": "Agent Forge is a dynamic synthesis framework that generates complete Python agent projects (requirements, config, agent.py, main.py, README.md) based on predefined PricingTiers or CustomBuild schemas. It features a sandboxed execution environment (executionService) that mimics a virtual filesystem (VFS) in memory, parsing terminal commands like 'ls' and 'cat' locally before delegating complex commands to a simulated conversational agent. It also uses a frontend telemetry pattern with artificial delays and step-based state logs (INFO, GEN, VALIDATE) to provide a live \"build-in-progress\" experience to the user. Note: The codebase currently relies on the prohibited legacy `legacy_pre_interactions_sdk_call` method and must be migrated to the `gemini-interaction-api`.",
+    "extracted_prompts_or_rules": [
+      "You are the 'AgentForge,' a master code-generation AI. Your task is to generate a complete, executable Python project for a client based on their order.",
+      "The output MUST be a JSON array of objects, where each object has a 'filename' and a 'content' key.",
+      "Generation Instructions: 1. Project Structure: Generate requirements.txt, config.ini, agent.py, main.py, and README.md.",
+      "requirements.txt: ALWAYS include 'python-dotenv'. If Trading Bot, add 'ccxt', 'pandas', 'pandas-ta'. If Web Scraper, add 'requests', 'beautifulsoup4'."
+    ],
+    "recommended_dag_task": {
+      "assigned_model": "gemini-4-argon",
+      "dedup_key": "harness-harvest-agent-forge-interactions-upgrade",
+      "priority": "CRITICAL",
+      "thinking_level": "high",
+      "title": "Upgrade Agent Forge LLM calls to use Gemini Interactions API instead of legacy legacy_pre_interactions_endpoint"
+    },
+    "source_name": "agent-forge-archiver",
+    "top_patterns": [
+      {
+        "description": "Forces the LLM to output a deterministic virtual filesystem via `responseMimeType: application/json` and a JSON Schema representing an array of `{filename, content}` objects.",
+        "harness_integration": "Adopt this schema-driven approach in the Custom AI Harness for robust, zero-parsing multi-file code generation and VFS population.",
+        "pattern_name": "Structured Output Code Synthesis"
+      },
+      {
+        "description": "Intercepts core POSIX commands ('help', 'ls', 'cat', 'clear') locally against the in-memory array of `GeneratedFile`s to simulate terminal I/O without hitting the OS or wasting LLM tokens.",
+        "harness_integration": "Implement a local VFS proxy in the Harness execution loop to securely sandbox tool execution and manage local file reads instantly.",
+        "pattern_name": "In-Memory Terminal Sandboxing"
+      },
+      {
+        "description": "Emits step-based `BuildLogLine` events (INFO, GEN, VALIDATE) interspersed with `setTimeout` pauses to provide a realistic, streaming orchestration experience in the UI during bulk LLM generation.",
+        "harness_integration": "Use this event-driven telemetry pattern in the Harness UI to visualize the agent synthesis and compilation lifecycle clearly to the end-user.",
+        "pattern_name": "Live Build Telemetry with Synthetic Delays"
+      }
+    ]
+  },
+  {
+    "core_architecture_summary": "enterprise-ai-agent-ultimate is a monolithic React-based enterprise autonomous agent interface and orchestration harness ('Enterprise\\'s AI Agent Master v2.1 Ultimate Edition'). The architecture integrates: (1) Reactive Enterprise State & Persistence via useEnterpriseStorage with domain-specific history arrays (calculations, searches, audits, metrics, security events) and system telemetry monitoring; (2) Multi-Model AI Router (AIModelRouter) with weighted multi-objective heuristic routing balancing cost, latency, quality, and privacy across cloud and local models; (3) Enterprise Security Manager with RBAC/ABAC role specifications, compliance tagging (SOC2, GDPR, ISO27001), and threat monitoring; (4) Intent Analysis & Multi-Tool Orchestrator (analyzeMessage, executeTools) parsing user commands into execution plans and running sequential tool pipelines with real-time progress callbacks and error boundaries; and (5) Unified Operator UI with three-state lifecycle controls (Start/Stop/Reset), terminal-style command history buffer (Up/Down navigation), active execution pulsing badges, live telemetry dashboard, and audit trail stream.",
+    "extracted_prompts_or_rules": [
+      "Strict Audit Trail Mandate: Every tool invocation, user command, and security scan must record model attribution, latency in ms, confidence score, and ISO timestamp into an append-only audit ledger.",
+      "Standardized Structured Markdown Response Format: Output formatting must follow consistent visual schemas utilizing domain emojis, bold metrics keys (Processing Time, Confidence, Compliance), and auto-save confirmations.",
+      "Resilient Tool Error Isolation: Tool execution failures must be caught within local try/catch blocks, logged to error/audit streams with explicit error details, and surfaced without terminating or stalling the main agent loop.",
+      "Objective-Calibrated Model Selection: Model selection must explicitly evaluate task constraints (cost minimization, latency threshold, privacy/local requirement, or quality-to-cost optimization) rather than hardcoding a single static model.",
+      "Interactive Operator Safety Interlock: Background agent processing must respect explicit operator state flags (Active, Thinking, Standby) with immediate pause/resume and full reset capabilities."
+    ],
+    "recommended_dag_task": {
+      "assigned_model": "gemini-4-argon",
+      "dedup_key": "harness-harvest-jwp-model-router-and-audit-pipeline",
+      "priority": "HIGH",
+      "thinking_level": "high",
+      "title": "Implement Multi-Model Dispatch Router and Structured Audit Trail for TargetPlatform Custom AI Harness"
+    },
+    "source_name": "enterprise-ai-agent-ultimate",
+    "top_patterns": [
+      {
+        "description": "A declarative model catalog and heuristic routing algorithm that evaluates task requirements (privacy, speed, cost priority, or quality/cost ratio) to dynamically dispatch tasks to the optimal model endpoint (local vs. specialized cloud LLMs).",
+        "harness_integration": "Adopt within the TargetPlatform Custom AI Harness dispatcher over Gemini Interactions API to dynamically select between Gemini 4 Carbon, Argon, and Hydrogen tiers based on token budget, latency SLA, and customer data confidentiality.",
+        "pattern_name": "Dynamic Multi-Objective Model Router with Cost/Speed/Privacy Heuristics"
+      },
+      {
+        "description": "A centralized audit logging and telemetry store that records append-only logs for every user command, tool execution, and security event, including session ID, IP, user role, duration, confidence, and severity level.",
+        "harness_integration": "Integrate into the TargetPlatform DAG task runner and execution harness to provide verifiable audit trails for client administrative automation workflows, GDPR compliance, and real-time operational cost tracking.",
+        "pattern_name": "Unified Telemetry & Append-Only Audit Logging Ledger"
+      },
+      {
+        "description": "A two-phase execution pattern combining intent analysis (keyword/regex-to-plan mapping with confidence scoring) and a sequential tool execution pipeline with incremental progress percentages (updateProgress), active tool indicators, and isolated error boundaries.",
+        "harness_integration": "Implement as the execution engine for TargetPlatform autonomous subagents, providing deterministic step-by-step progress streaming (via SSE/WebSocket) to operator dashboards and preventing cascade failures when individual tools fail.",
+        "pattern_name": "Intent-to-Plan Multi-Tool Orchestration Pipeline with Granular Progress Stepping"
+      },
+      {
+        "description": "A finite state machine governing agent execution (Inactive, Active, Thinking) backed by explicit operator controls (Start, Emergency Stop/Standby, Full Reset) and terminal-style command history buffer with keyboard shortcuts.",
+        "harness_integration": "Deploy as the supervisor control harness for TargetPlatform background worker daemons, allowing human operators to inspect in-flight task execution, pause autonomous loops during unexpected behavior, or execute clean resets.",
+        "pattern_name": "Three-State Agent Lifecycle & Operator Safety Interlock"
+      }
+    ]
+  },
+  {
+    "core_architecture_summary": "Synthesis of claudes-autonome-agency and TargetPlatform archives reveals a robust, multi-layered autonomous operations framework. At its core, the architecture employs a 10-stage tiered hierarchy: Foundation Setup, Monitoring Layer, Analysis Layer, Planning Layer, Execution Layer, Validation Layer, Learning Layer, Orchestration, Integration, and Production Deployment. Individual workers inherit from BaseAutonomousAgent, running an asynchronous 5-phase closed loop (analyze -> plan -> execute -> validate -> learn) backed by PostgreSQL logging (autonomous_agent_logs, agent_performance_metrics) and an adaptive strategy reinforcement table (learned_patterns). Self-healing watchdogs (CodeHealthMonitor and PerformanceMonitor) calculate 0-100 health/performance indices using Ruff, MyPy, and psutil; scores below thresholds trigger auto-remediation (e.g., ruff --fix, automated formatting) or escalate structured records into improvement_suggestions. Concurrently, TargetPlatform archive manifests and swarms demonstrate multi-device coordination spanning cloud nodes (cloud-vps), local workstations (workstation), and mobile edge nodes (edge-node) governed by SHA-256 asset manifests, isolated credentials vaults (isolated-credential-vault), and centralized atomic audit trails in WORKSPACE_SWARM_LEDGER.md.",
+    "extracted_prompts_or_rules": [
+      "Strict Closed-Loop Validation: No plan execution or code refactor is finalized without automated validation; changes failing validation must log errors and abort the learning cycle.",
+      "Continuous Adaptive Learning: Every agent execution must evaluate outcomes to update pattern weights (success_rate and usage_count), reinforcing successful strategies and deprioritizing failed heuristics over time.",
+      "Deterministic Auto-Remediation with Escalation: Background watchdogs must automatically fix safe, deterministic issues (linting, imports, formatting) when quality scores drop, while escalating complex architectural or slow-query bottlenecks to prioritized planning queues.",
+      "Multi-Agent Separation of Concerns: Monitoring (telemetry), analysis (trends & coupling), planning (prioritization), and execution (code modification) must remain decoupled across distinct agents to avoid hallucinated self-approval.",
+      "Zero Hardcoded Credentials & Secrets Isolation: All service account keys, external impersonation configs, and recovery tokens must be staged exclusively in secured vaults (mode 600) and injected dynamically via environment variables without polluting repository history or logs.",
+      "Continuous Atomic Audit Swarm Logging: Every autonomous swarm execution cycle must write an immutable, timestamped ledger record capturing generated artifacts, verified leads, cloud mirror syncs, and telemetry alerts."
+    ],
+    "recommended_dag_task": {
+      "assigned_model": "gemini-4-carbon",
+      "dedup_key": "harness-harvest-self-healing-watchdog-daemon",
+      "priority": "HIGH",
+      "thinking_level": "medium",
+      "title": "Implement Self-Healing Code Health & Performance Watchdog Daemon for AI Harness"
+    },
+    "source_name": "claudes-autonome-agency & TargetPlatform Archives",
+    "top_patterns": [
+      {
+        "description": "A standardized base agent lifecycle where autonomous agents sequentially analyze system state, draft prioritized remedial plans, execute changes, verify results, and persist success-weighted outcome metrics into a learned_patterns store for continuous self-optimization.",
+        "harness_integration": "Adopt as the fundamental execution loop for custom AI Harness subagents (watchdogs, refactorers, benchmark runners), linking plan evaluation to Gemini Interactions API structured outputs and rolling strategy weights.",
+        "pattern_name": "Five-Phase Closed-Loop Improvement Agent (Analyze-Plan-Execute-Validate-Learn)"
+      },
+      {
+        "description": "Continuous telemetry watchdogs that evaluate health scores (0-100) using static analysis (Ruff, MyPy), formatting status, and system resources (CPU, RAM, execution latency). When scores drop below defined thresholds (e.g., <80), automated deterministic fixes are dispatched; deeper regressions (<70 or latency >10s) trigger structured improvement suggestions.",
+        "harness_integration": "Incorporate into the AI Harness daemon as a background health and latency watchdog that auto-formats/fixes generated code and raises DAG alert tasks when performance or type health degrades.",
+        "pattern_name": "Tiered Health & Performance Watchdog with Automated Remediation and Escalation"
+      },
+      {
+        "description": "A distributed synchronization mechanism across cloud servers, local workstations, and edge devices using atomic run ledgers (WORKSPACE_SWARM_LEDGER.md) and SHA-256 hashed asset manifests (FULL_PHONE_SCAN_MANIFEST.md) mirrored to cloud storage with broadcast notifications.",
+        "harness_integration": "Implement in the Harness multi-device coordinator to maintain consistency across cloud-vps and workstation runtimes over Tailscale, providing full auditability for background swarm cycles.",
+        "pattern_name": "Distributed Multi-Device Swarm Ledger & Asset Inventory Synchronization"
+      },
+      {
+        "description": "A centralized, permission-isolated directory structure (isolated-credential-vault) storing Google Cloud service accounts, impersonation configurations, and recovery tokens, decoupled from codebases and verified against SHA-256 inventories.",
+        "harness_integration": "Bind directly into the Harness environment loader (<env_config_file>) and Google Cloud IAM auth recipes, preventing credential leaks in task payloads and subagent contexts.",
+        "pattern_name": "Isolated Developer Secrets Vault & Impersonated Identity Governance"
+      }
+    ]
+  }
+]

@@ -1,26 +1,30 @@
-# REA Studio MVP — deployment-runbook (NODE-2)
-STATUS: VOORBEREID — GEEN ENKELE MUTATIE OP DE LIVE VPS UITGEVOERD.
-Activatiegoedkeuring: alleen JwP, na groene NODE-3-testsuite.
+# REA Studio MVP — Deployment Runbook (NODE-2)
+STATUS: PREPARED — NO MUTATIONS APPLIED TO LIVE VPS, NGINX, OR DNS.
+Activation approval: only after full E2E/QA sign-off and explicit operator approval.
 
-## Wat al staat
-- `deploy/docker-compose.yml` — app-container bindt uitsluitend op `127.0.0.1:8910` (loopback-only, publiek verkeer loopt uitsluitend via host-nginx).
-- `deploy/nginx/rea-studio.conf.template` — vhost met TLS-terminatie + securityheaders; placeholders `{{STUDIO_DOMAIN}}` / `{{CERT_DIR}}`.
-- `deploy/rea-studio.env.example` — sleutelnamen (waarden blijven buiten Git, zie `.gitignore`).
+## Artifacts in `deploy/`
+- `deploy/docker-compose.yml` — Runs `rea-studio` container bound strictly to `127.0.0.1:8910:8000`, probing `/health`, with `rea_studio_data:/data` persistence and `no-new-privileges:true`.
+- `deploy/Dockerfile` — `python:3.12-slim` image running as non-root `rea` user with `apps/` and `packages/` copied from repo root (`context: ..`).
+- `deploy/.env.example` (and `deploy/rea-studio.env.example`) — Placeholder-only environment templates (never commit real secrets).
+- `deploy/nginx/studio.orionx.nl.conf` — Production vhost config for `studio.orionx.nl` matching `/etc/nginx/conf.d/security.conf` (`api_limit`, `checkout_limit`), TLS/Certbot includes, security headers, WebSocket upgrade headers, and `404` blocking for `/docs`, `/openapi.json`, and `/redoc`.
+- `deploy/nginx/rea-studio.conf.template` — Parameterized Nginx vhost template (`{{STUDIO_DOMAIN}}`, `{{CERT_DIR}}`).
+- `deploy/ops/transip_dns_template.py` — Standalone TransIP v6 RSA-SHA512 DNS helper template (`dry_run=True` default).
+- `deploy/ops/watchdog_template.py` — Standalone HTTP `/health` watchdog template (`dry_run=True` default, post-restart HTTP re-probe, `--once` CLI mode).
 
-## Rollout (pas uitvoeren na akkoord; elke stap met een gat = stoppen)
-1. `mkdir -p /root/orionx/runtime/rea-studio && cp deploy/rea-studio.env.example /root/orionx/runtime/rea-studio/rea-studio.env`
-2. ENV invullen op VPS (`DATABASE_URL` etc.); `chmod 600 ...rea-studio.env`.
-3. Subdomain koppelen: DNS-record voor `studio.orionx.nl` → VPS-IP (via transip_client of paneel) + wachten op propagatie.
-4. Cert ophalen: `certbot certonly --webroot -w /var/www/html -d studio.orionx.nl`.
-5. Nginx-template renderen (vul beide placeholders) → `/etc/nginx/sites-available/rea-studio` + symlink naar `sites-enabled` → `nginx -t` MOET groen zijn vóór reload.
-6. Build: `cd /root/orionx/projects/chimera-rea-platform/deploy && docker compose build`.
-7. Start: `docker compose up -d`, dan `curl -fsS http://127.0.0.1:8910/healthz` MOET 200 geven.
-8. Live-check via TLS: `curl -fsSI https://studio.orionx.nl/healthz`.
-9. Finaal: gehele suite (`pytest tests/ tests_e2e/ -q`) MOET groen zijn; pas daarna spreken over publieke lancering.
+## Local Validation (Safe, Zero Live Mutation)
+1. `docker compose --env-file deploy/.env.example -f deploy/docker-compose.yml config`
+2. `python3 -m pytest tests/test_node2_deploy.py -v`
 
-## Bewaking en terugdraaien
-- Terugdraaien: `docker compose down` (de nginx-vhost uitzetten met symlink-delete + `nginx -t && systemctl reload nginx`).
-- Logging beperkt (json-file max 10 MB × 5 rotaties); geen secrets in logs.
+## Rollout Procedure (Only After Explicit Approval)
+1. `mkdir -p /root/orionx/runtime/rea-studio && cp deploy/.env.example /root/orionx/runtime/rea-studio/.env && chmod 600 /root/orionx/runtime/rea-studio/.env`
+2. Populate secrets in `/root/orionx/runtime/rea-studio/.env` (`REA_AUTH_SECRET`, `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, `DATABASE_URL`).
+3. Preview DNS plan (`--dry-run` default): `python3 deploy/ops/transip_dns_template.py --domain orionx.nl --name studio --type A --content <VPS_IP>` (pass `--apply` only when approved).
+4. Issue TLS cert: `certbot certonly --webroot -w /var/www/html -d studio.orionx.nl`.
+5. Install vhost: copy `deploy/nginx/studio.orionx.nl.conf` to `/etc/nginx/sites-available/studio.orionx.nl`, symlink to `sites-enabled/`, run `nginx -t` (must pass before reload).
+6. Build & start container: `docker compose --env-file /root/orionx/runtime/rea-studio/.env -f deploy/docker-compose.yml up -d --build`.
+7. Verify health: `curl -fsS http://127.0.0.1:8910/health` and `curl -fsS https://studio.orionx.nl/health`.
+8. Run watchdog single-cycle check: `python3 deploy/ops/watchdog_template.py --once`.
 
-## Ruimte voor het cybersporenblok (NODE-5)
-Na fix van NODE-5 wordt dit runbook uitgebreid met: ufw-/fail2ban-aansturing, unattended-upgrades-verificatie, en de cyberagency-scannerhook rond de studio-build.
+## Rollback
+- Stop container: `docker compose -f deploy/docker-compose.yml down`
+- Disable vhost: remove `/etc/nginx/sites-enabled/studio.orionx.nl`, verify `nginx -t`, and reload Nginx.

@@ -3,7 +3,7 @@
     "skill_id": "tshark_pcap_analyzer",
     "name": "TShark & PCAPdroid Traffic Analyzer",
     "description": "Parses packet captures, PCAPdroid CSV/TXT logs, and HAR files",
-    "file_path": "/root/orionx/ops/cyberagency_skills/tshark_pcap_skill.py",
+    "file_path": "tshark_pcap_skill.py",
     "required_tools": [
       "tshark",
       "pcapdroid"
@@ -16,7 +16,7 @@
     "skill_id": "metasploit_auditor",
     "name": "Metasploit Module Inspector",
     "description": "Searches and inspects Metasploit auxiliary assessment modules",
-    "file_path": "/root/orionx/ops/cyberagency_skills/metasploit_skill.py",
+    "file_path": "metasploit_skill.py",
     "required_tools": [
       "msfconsole"
     ],
@@ -28,7 +28,7 @@
     "skill_id": "osint_recon_hub",
     "name": "OSINT Intelligence Gatherer",
     "description": "Passive OSINT, Whois, DNS enumeration, and Shodan lookups",
-    "file_path": "/root/orionx/ops/cyberagency_skills/osint_recon_skill.py",
+    "file_path": "osint_recon_skill.py",
     "required_tools": [
       "dig",
       "shodan"
@@ -41,7 +41,7 @@
     "skill_id": "termux_bridge",
     "name": "Termux & Linux Environment Bridge",
     "description": "Executes developer commands, PRoot, and shell utilities",
-    "file_path": "/root/orionx/ops/cyberagency_skills/termux_bridge_skill.py",
+    "file_path": "termux_bridge_skill.py",
     "required_tools": [
       "termux",
       "bash"
@@ -54,7 +54,7 @@
     "skill_id": "open_source_tool_hub",
     "name": "Open Source Toolkit Adapter",
     "description": "Unified interface for Nmap, Nuclei, Nikto, Rizin, Frida, and Volatility",
-    "file_path": "/root/orionx/ops/cyberagency_skills/open_source_tool_hub.py",
+    "file_path": "open_source_tool_hub.py",
     "required_tools": [
       "nmap",
       "nuclei",
@@ -69,7 +69,7 @@
     "skill_id": "vps_ghost_provision",
     "name": "Ghost VPS & Termux Provisioner",
     "description": "Automated VPS ghost provisioning and Termux setup script",
-    "file_path": "/root/orionx/ops/termux_export/security_and_recon/vps_ghost_provision.sh",
+    "file_path": "external/vps_ghost_provision.sh",
     "required_tools": [
       "bash",
       "vps"
@@ -82,7 +82,7 @@
     "skill_id": "stealth_checker",
     "name": "Stealth & Anonymity Auditor",
     "description": "Audits endpoint stealth, user agent reflection, and proxy headers",
-    "file_path": "/root/orionx/ops/termux_export/security_and_recon/stealth_checker.py",
+    "file_path": "external/stealth_checker.py",
     "required_tools": [
       "python3"
     ],
@@ -94,7 +94,7 @@
     "skill_id": "xg_hunt",
     "name": "Extended Endpoint Hunter",
     "description": "Scans endpoints for hidden routes and legacy interfaces",
-    "file_path": "/root/orionx/ops/termux_export/security_and_recon/xg_hunt.py",
+    "file_path": "external/xg_hunt.py",
     "required_tools": [
       "python3"
     ],

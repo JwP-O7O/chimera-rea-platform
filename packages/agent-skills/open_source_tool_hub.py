@@ -10,11 +10,13 @@ import json
 import shlex
 import subprocess
 
-_OPS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if _OPS_DIR not in sys.path:
-    sys.path.insert(0, _OPS_DIR)
-
-from cyberagency_skills.env_utils import build_safe_env, sanitize_target_domain
+try:
+    from .env_utils import build_safe_env, sanitize_target_domain
+except ImportError:
+    _PKG_DIR = os.path.dirname(os.path.abspath(__file__))
+    if _PKG_DIR not in sys.path:
+        sys.path.insert(0, _PKG_DIR)
+    from env_utils import build_safe_env, sanitize_target_domain
 
 ALLOWED_TOOLS = {"nmap", "nuclei", "nikto", "rizin", "frida"}
 

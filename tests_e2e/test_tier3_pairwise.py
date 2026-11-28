@@ -6,6 +6,7 @@ import base64
 import json
 import re
 import types
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -20,11 +21,16 @@ def test_t3_pw01_compose_port_matches_nginx_upstream_and_app_health(
 ) -> None:
     compose_path = e2e.require_repo_file("deploy/docker-compose.yml")
     vhost_path = e2e.resolve_nginx_vhost_path()
-    compose_text = compose_path.read_text(encoding="utf-8")
     vhost_text = vhost_path.read_text(encoding="utf-8")
 
-    assert "127.0.0.1:8910" in compose_text
-    assert "http://127.0.0.1:8910" in vhost_text
+    data = e2e.parse_yaml_or_compose(compose_path, tmp_path)
+    services = data.get("services") or {}
+    assert any(
+        p["host_ip"] == "127.0.0.1" and p["published"] == 8910
+        for svc in services.values()
+        for p in e2e.normalize_compose_ports(svc)
+    ), "Compose must expose at least one service bound to 127.0.0.1:8910"
+    e2e.assert_nginx_upstream_8910(vhost_text)
 
     client = e2e.resolve_fastapi_app(monkeypatch, tmp_path)
     resp = client.get("/health")
@@ -78,9 +84,7 @@ def test_t3_pw04_nginx_docs_404_matches_app_default_docs_disabled(
 ) -> None:
     vhost_path = e2e.resolve_nginx_vhost_path()
     vhost_text = vhost_path.read_text(encoding="utf-8")
-    for p in ("/docs", "openapi.json", "/redoc"):
-        assert p in vhost_text
-    assert "404" in vhost_text
+    e2e.assert_nginx_docs_blocked_404(vhost_text)
 
     client = e2e.resolve_fastapi_app(monkeypatch, tmp_path, enable_public_docs="0")
     for doc_path in ("/docs", "/openapi.json", "/redoc"):
@@ -106,7 +110,7 @@ def test_t3_pw05_auth_tenant_export_isolated_from_other_tenant(
     export_id = data_a.get("export_id") or data_a.get("id") or data_a.get("job_id")
     assert export_id
 
-    get_route = e2e.find_app_route(client, "GET", ("export",))
+    get_route = e2e.find_app_route(client, "GET", ("export",), prefer_path_param=True)
     assert get_route
     item_path = re.sub(r"\{[^}]+\}", str(export_id), get_route)
     if "{" not in get_route:
@@ -149,12 +153,10 @@ def test_t3_pw06_sandbox_checkout_and_signed_webhook_unlocks_tenant_plan(
     w_resp = client.post(webhook_route, content=raw, headers={"Stripe-Signature": sig, "Content-Type": "application/json"})
     assert w_resp.status_code == 200, w_resp.text
 
-    status_route = e2e.find_app_route(client, "GET", ("billing", "subscription", "me", "status", "tenant"))
-    if status_route and status_route != "/health":
-        s_resp = client.get(status_route, headers=tenant["headers"])
-        if s_resp.status_code == 200:
-            body_str = json.dumps(s_resp.json()).lower()
-            assert "pro" in body_str or "active" in body_str or "paid" in body_str
+    snap = e2e.get_tenant_billing_snapshot(client, tenant, tmp_path)
+    assert any(v in ("pro", "active", "paid") for v in snap["plan_values"] + snap["status_values"]) or (
+        re.search(r'"(?:plan|tier|subscription_plan)"\s*:\s*"pro"', snap["raw_text"]) is not None
+    ), f"Expected tenant plan upgraded to pro/active/paid after signed webhook, got {snap}"
 
 
 @pytest.mark.tier3
@@ -245,11 +247,21 @@ def test_t3_pw10_webhook_replay_idempotency_across_two_tenants(
     r2 = client.post(webhook_route, content=raw, headers={"Stripe-Signature": sig, "Content-Type": "application/json"})
     assert r1.status_code == 200 and r2.status_code == 200
 
-    status_route = e2e.find_app_route(client, "GET", ("billing", "subscription", "me", "status", "tenant"))
-    if status_route and status_route != "/health":
-        b_resp = client.get(status_route, headers=t_b["headers"])
-        if b_resp.status_code == 200:
-            assert "pro" not in json.dumps(b_resp.json()).lower()
+    snap_a = e2e.get_tenant_billing_snapshot(client, t_a, tmp_path)
+    assert any(v in ("pro", "active", "paid") for v in snap_a["plan_values"] + snap_a["status_values"]) or (
+        re.search(r'"(?:plan|tier|subscription_plan)"\s*:\s*"pro"', snap_a["raw_text"]) is not None
+    ), f"Tenant A should be upgraded after signed webhook, got {snap_a}"
+
+    snap_b = e2e.get_tenant_billing_snapshot(client, t_b, tmp_path)
+    assert not any(v in ("pro", "paid", "enterprise", "team") for v in snap_b["plan_values"]), (
+        f"Tenant B plan must remain un-upgraded, got {snap_b}"
+    )
+    assert not any(v == "paid" for v in snap_b["status_values"]), (
+        f"Tenant B billing status must not be paid, got {snap_b}"
+    )
+    assert re.search(r'"(?:plan|tier|subscription_plan)"\s*:\s*"pro"', snap_b["raw_text"]) is None, (
+        f"Tenant B must not receive Tenant A's pro upgrade, got {snap_b}"
+    )
 
 
 @pytest.mark.tier3
@@ -308,8 +320,16 @@ def test_t3_pw12_unverified_webhook_and_live_stripe_outage_preserve_tenant_state
             mode="live",
             api_key=live_key,
         )
-        url = str(res.get("checkout_url") or res.get("url") or "")
-        assert "#sandbox" not in url
-        assert res.get("error") or res.get("ok") is False
-    except Exception:
+    except (ValueError, RuntimeError, ConnectionError, OSError, urllib.error.URLError):
         pass
+    else:
+        assert isinstance(res, dict), f"Expected dict error response or raised error, got {type(res).__name__}"
+        url = str(res.get("checkout_url") or res.get("url") or "")
+        assert "#sandbox" not in url, "Live Stripe outage must NEVER fall back to #sandbox"
+        assert res.get("error") or res.get("ok") is False, f"Expected explicit failure, got {res}"
+
+    snap = e2e.get_tenant_billing_snapshot(client, tenant, tmp_path)
+    assert not any(v in ("pro", "paid", "enterprise", "team") for v in snap["plan_values"]), (
+        f"Unpaid tenant must remain un-upgraded after forged webhook + live 502 outage, got {snap}"
+    )
+    assert re.search(r'"(?:plan|tier|subscription_plan)"\s*:\s*"pro"', snap["raw_text"]) is None

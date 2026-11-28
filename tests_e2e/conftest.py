@@ -329,6 +329,25 @@ def _strip_nginx_comments(vhost_text: str) -> str:
     return "\n".join(cleaned)
 
 
+def assert_nginx_upstream_8910(vhost_text: str) -> None:
+    """Assert comment-stripped Nginx vhost routes traffic to 127.0.0.1:8910 via proxy_pass or upstream block."""
+    cleaned = _strip_nginx_comments(vhost_text)
+    if re.search(r"\bproxy_pass\s+https?://127\.0\.0\.1:8910(?:/|;|\$|\s|$)", cleaned):
+        return
+    upstream_names: list[str] = []
+    for match in re.finditer(r"(?:^|\s)upstream\s+([A-Za-z0-9_.-]+)\s*\{([^}]*)\}", cleaned):
+        up_name, up_body = match.group(1), match.group(2)
+        if re.search(r"\bserver\s+127\.0\.0\.1:8910(?:\s|;|$)", up_body):
+            upstream_names.append(up_name)
+    for up_name in upstream_names:
+        if re.search(rf"\bproxy_pass\s+https?://{re.escape(up_name)}(?:/|;|\$|\s|$)", cleaned):
+            return
+    pytest.fail(
+        "Nginx template must proxy to http://127.0.0.1:8910 directly or via an "
+        "`upstream <name> { server 127.0.0.1:8910; }` block paired with `proxy_pass http://<name>;` (excluding comments)"
+    )
+
+
 def _extract_nginx_location_blocks(cleaned_text: str) -> list[tuple[str, str]]:
     """Extract (location_header, block_body) pairs from comment-stripped Nginx config."""
     blocks: list[tuple[str, str]] = []
@@ -714,19 +733,50 @@ def get_tenant_billing_snapshot(
             for item in obj:
                 _collect_fields(item)
 
-    status_route = find_app_route(
-        client,
-        "GET",
-        ("/me", "billing", "subscription", "account", "tenant", "plan"),
-        prefer_path_param=False,
-    )
-    if status_route:
+    def _discover_billing_routes() -> list[str]:
+        app = getattr(client, "app", None)
+        if app is None:
+            return []
+        excluded_exact = {"/docs", "/openapi.json", "/redoc", "/health", "/metrics"}
+        catalog_suffixes = ("/plans", "/pricing", "/prices", "/products")
+        priority_keywords = ("/me", "subscription", "entitlement", "account", "tenant", "billing")
+        scored: list[tuple[int, int, int, str]] = []
+        seen_paths: set[str] = set()
+        for route in getattr(app, "routes", []):
+            methods = {m.upper() for m in (getattr(route, "methods", None) or ())}
+            path = str(getattr(route, "path", ""))
+            if "GET" not in methods or not path or path in excluded_exact or path in seen_paths:
+                continue
+            low = path.lower().rstrip("/") or "/"
+            if low in excluded_exact or low.endswith(catalog_suffixes) or "/catalog" in low:
+                continue
+            matched_idx: int | None = None
+            for idx, kw in enumerate(priority_keywords):
+                if kw == "/me":
+                    if re.search(r"(?:^|/)me(?:/|$)", low):
+                        matched_idx = idx
+                        break
+                elif kw in low:
+                    matched_idx = idx
+                    break
+            if matched_idx is not None:
+                seen_paths.add(path)
+                scored.append((matched_idx, 1 if "{" in path else 0, len(path), path))
+        scored.sort(key=lambda item: (item[0], item[1], item[2]))
+        return [item[3] for item in scored]
+
+    for status_route in _discover_billing_routes():
         resolved = re.sub(r"\{[^}]+\}", str(tenant["tenant_id"]), status_route)
         resp = client.get(resolved, headers=tenant["headers"])
         if resp.status_code == 200:
-            payload = resp.json()
+            try:
+                payload = resp.json()
+            except ValueError:
+                continue
             collected_data.append(payload)
             _collect_fields(payload)
+            if plan_values or status_values:
+                break
 
     if not (plan_values or status_values):
         db_candidates = [tmp_path / "studio_test.db"]
@@ -755,7 +805,7 @@ def get_tenant_billing_snapshot(
     if not collected_data:
         pytest.fail(
             "[CONTRACT MISMATCH] Unable to verify tenant plan/entitlement state via "
-            "GET (/me|/billing|/subscription|/account|/tenant|/plan) route or isolated SQLite DB"
+            "GET (/me|subscription|entitlement|account|tenant|billing) route or isolated SQLite DB"
         )
 
     raw_text = json.dumps(collected_data, default=str).lower()
@@ -965,6 +1015,7 @@ def e2e() -> types.SimpleNamespace:
         run_docker_compose_config=run_docker_compose_config,
         parse_yaml_or_compose=parse_yaml_or_compose,
         normalize_compose_ports=normalize_compose_ports,
+        assert_nginx_upstream_8910=assert_nginx_upstream_8910,
         assert_nginx_docs_blocked_404=assert_nginx_docs_blocked_404,
         validate_nginx_vhost_isolated=validate_nginx_vhost_isolated,
         sign_stripe_payload=sign_stripe_payload,

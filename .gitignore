@@ -1,6 +1,7 @@
 # Omgevingsvariabelen & secrets
 .env
 .env.*
+!deploy/.env.example
 *.pem
 *.key
 *.p12
