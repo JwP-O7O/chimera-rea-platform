@@ -1,0 +1,343 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://orionx.nl/schemas/workboard_schema.json",
+  "title": "OrionXCyberAgencyWorkboardDAG",
+  "description": "Formal JSON Schema validating the OrionX / CyberAgency Dynamic Directed Acyclic Graph (DAG) Workboard state machine, concurrency leases, and autonomous deduction metadata.",
+  "type": "object",
+  "required": [
+    "workboard_version",
+    "updated_at",
+    "revision_id",
+    "active_epic",
+    "concurrency_lease",
+    "nodes_telemetry",
+    "tasks"
+  ],
+  "properties": {
+    "workboard_version": {
+      "type": "string",
+      "description": "Semantic version of the workboard schema.",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp of the most recent workboard state mutation."
+    },
+    "revision_id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonically increasing sequence number for state changes."
+    },
+    "active_epic": {
+      "type": "string",
+      "description": "Identifier of the currently active overarching strategic objective."
+    },
+    "concurrency_lease": {
+      "type": "object",
+      "description": "Distributed concurrency token preventing dual-write conflicts between Local and VPS nodes.",
+      "required": [
+        "holder_node",
+        "acquired_at",
+        "expires_at",
+        "lease_epoch"
+      ],
+      "properties": {
+        "holder_node": {
+          "type": "string",
+          "enum": [
+            "local_s26u",
+            "hetzner_vps",
+            "unlocked"
+          ]
+        },
+        "acquired_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "lease_epoch": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "nodes_telemetry": {
+      "type": "object",
+      "description": "Heartbeat telemetry for continuous execution nodes.",
+      "required": [
+        "local_s26u_heartbeat",
+        "hetzner_vps_heartbeat",
+        "active_primary_node"
+      ],
+      "properties": {
+        "local_s26u_heartbeat": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "hetzner_vps_heartbeat": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "active_primary_node": {
+          "type": "string",
+          "enum": [
+            "local_s26u",
+            "hetzner_vps"
+          ]
+        },
+        "inactivity_watchdog_status": {
+          "type": "string",
+          "enum": [
+            "HEALTHY",
+            "WARNING_IDLE_30M",
+            "FAILOVER_ACTIVATED",
+            "CIRCUIT_OPEN"
+          ]
+        }
+      }
+    },
+    "tasks": {
+      "type": "object",
+      "description": "Dictionary of tasks keyed by unique Task ID forming a Directed Acyclic Graph (DAG).",
+      "additionalProperties": {
+        "$ref": "#/definitions/TaskItem"
+      }
+    }
+  },
+  "definitions": {
+    "TaskItem": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "tier",
+        "assigned_agent",
+        "assigned_model",
+        "status",
+        "priority",
+        "depends_on",
+        "subtasks",
+        "created_at",
+        "started_at",
+        "completed_at",
+        "output_artifact",
+        "deduction_rule",
+        "audit_trail"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^TASK-[A-Z0-9]+-[0-9]{3,}$",
+          "description": "Canonical task identifier (e.g. TASK-PTAAS-001, TASK-REMED-002)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 200,
+          "description": "Concise human-readable description of the work item."
+        },
+        "tier": {
+          "type": "string",
+          "enum": [
+            "Tier 1: Board",
+            "Tier 2: Directie",
+            "Tier 3: Specialist"
+          ],
+          "description": "Corporate pyramid tier responsible for governance, execution, or deep specialization."
+        },
+        "assigned_agent": {
+          "type": "string",
+          "enum": [
+            "architect",
+            "builder",
+            "deliverables_writer",
+            "exploit_researcher",
+            "gemini-4-argon-blue",
+            "gemini-4-argon-red",
+            "gemini-4-carbon-re",
+            "gemini-4-carbon-reports",
+            "gemini-4-hydrogene-ciso",
+            "gemini-chairman-apex",
+            "growth",
+            "osint_specialist",
+            "packet_analyst",
+            "qa_reviewer",
+            "re_investigator",
+            "termux_executor",
+            "threat_hunter"
+          ],
+          "description": "Identified soul within the CyberAgency Corporate Pyramid."
+        },
+        "assigned_model": {
+          "type": "string",
+          "enum": [
+            "gemini-2.5-flash",
+            "gemini-2.5-pro",
+            "gemini-4-argon",
+            "gemini-4-carbon",
+            "gemini-4-hydrogen",
+            "hermes-role"
+          ],
+          "description": "Underlying Gemini model powering the assigned agent via Google Interactions API."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "BACKLOG",
+            "READY",
+            "IN_PROGRESS",
+            "REVIEW",
+            "DONE",
+            "BLOCKED",
+            "TOMBSTONE"
+          ],
+          "description": "Lifecycle state of the task item within the finite state machine."
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "CRITICAL",
+            "HIGH",
+            "MEDIUM",
+            "LOW"
+          ],
+          "description": "Urgency and commercial impact rating."
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^TASK-[A-Z0-9]+-[0-9]{3,}$"
+          },
+          "description": "List of prerequisite Task IDs that must reach status DONE before this task enters READY."
+        },
+        "subtasks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^TASK-[A-Z0-9]+-[0-9]{3,}$"
+          },
+          "description": "Child tasks spawned dynamically by the Auto-Deduction Engine."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 UTC timestamp of task creation."
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "ISO 8601 UTC timestamp when execution began, or null if queued."
+        },
+        "completed_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "ISO 8601 UTC timestamp when task reached DONE, or null if uncompleted."
+        },
+        "output_artifact": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Relative file path of the verified deliverable, audit report, or patch."
+        },
+        "deduction_rule": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Post-completion hook triggering autonomous instantiation of subsequent tasks.",
+          "properties": {
+            "rule_id": {
+              "type": "string"
+            },
+            "condition": {
+              "type": "string",
+              "enum": [
+                "on_findings_gt_zero",
+                "on_scan_clean",
+                "on_lead_engaged",
+                "on_audit_approved",
+                "always"
+              ]
+            },
+            "spawn_template": {
+              "type": "object",
+              "required": [
+                "title_template",
+                "tier",
+                "assigned_agent",
+                "assigned_model"
+              ],
+              "properties": {
+                "title_template": {
+                  "type": "string"
+                },
+                "tier": {
+                  "type": "string"
+                },
+                "assigned_agent": {
+                  "type": "string"
+                },
+                "assigned_model": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "audit_trail": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AuditEntry"
+          },
+          "description": "Immutable ledger tracking all state mutations, agents, and timestamps."
+        }
+      }
+    },
+    "AuditEntry": {
+      "type": "object",
+      "required": [
+        "timestamp",
+        "actor_model",
+        "previous_status",
+        "new_status",
+        "reason"
+      ],
+      "properties": {
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "actor_model": {
+          "type": "string"
+        },
+        "previous_status": {
+          "type": "string"
+        },
+        "new_status": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

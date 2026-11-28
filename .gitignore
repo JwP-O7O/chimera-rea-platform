@@ -1,0 +1,34 @@
+# Omgevingsvariabelen & secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*secret*
+*token*
+rclone.conf
+
+# Runtime state, databases & agent-werkbestanden
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+workboard_state.json
+workboard_history.jsonl
+.agents/
+.workboard/**/workboard_*
+
+# Logs
+*.log
+logs/
+
+# Python, caches & builds
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+.venv/
+venv/
