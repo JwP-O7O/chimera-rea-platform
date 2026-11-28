@@ -1,0 +1,44 @@
+# 🛡️ CyberAgency Autonomous Swarm — Live Werkboard (DAG)
+
+> **Status:** ⚙️ **ACTIVE / CONTINUOUS AUTONOMOUS MODE** — Revision `6` | Watchdog: `HEALTHY`  
+> **API Standaard:** `gemini-interaction-api` (Google GenAI Interactions API `v1beta`, Zero Legacy Endpoints)  
+> **Veiligheidsgarantie:** Strict Zero-Deletion Policy (`rclone copy --update -v`) & Tombstone Archival  
+> **Primary Node:** `local_s26u` | **Laatste Synchronisatie:** `2026-11-28T05:01:08Z`  
+
+---
+
+## 📊 Swarm Kanban Board (Workboard)
+
+| 📋 Backlog | ⚙️ In Progress | 🔍 Review | ✅ Done |
+| :--- | :--- | :--- | :--- |
+| 3 tasks (Ready: 1, Blocked: 0) | 0 tasks | 0 tasks | 0 tasks (Tombstone: 0) |
+
+> **Cloud Sync Targets:** `Gdrive:cyberagency/WORKBOARD.md/`, `Gdrive:cyberagency/01_DISCOVERY_EN_BENCHMARKS/`, `Gdrive:cyberagency/02_AGENCY_PYRAMID_AGENTS/`
+
+## 🚀 Mijlpalen Baseline (M1–M8 Preserved)
+
+| Task ID | Mijlpaal | Status | Artifact | Validatie |
+| :--- | :--- | :--- | :--- | :--- |
+
+## 🧩 Dynamische DAG Taken
+
+| Task ID | Titel | Status | Prioriteit | Agent | Depends On | Dedup Key | Artifact |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `TASK-NODE1-001` | Audit huidige REA Studio codebase & ontbrekende v1 core-flow onderdelen | **READY** | CRITICAL | `architect` | `-` | `rea-studio-mvp-node-1-audit` | `docs/REA_STUDIO_V1_AUDIT.md` |
+| `TASK-NODE2-002` | Productie-deployment configureren (Docker + reverse proxy op VPS) | **BACKLOG** | HIGH | `builder` | `TASK-NODE1-001` | `rea-studio-mvp-node-2-vps-deploy` | `deploy/docker-compose.yml` |
+| `TASK-NODE3-003` | Export-pipeline (AGENTS.md / .cursorrules / OpenAPI) + geautomatiseerde tests | **BACKLOG** | HIGH | `builder` | `TASK-NODE1-001` | `rea-studio-mvp-node-3-export-tests` | `tests/test_rea_studio_exports.py` |
+| `TASK-NODE4-004` | Stripe self-serve checkout & basis user-auth integreren | **BACKLOG** | HIGH | `builder` | `TASK-NODE2-002, TASK-NODE3-003` | `rea-studio-mvp-node-4-auth-stripe` | `apps/rea-studio/billing_auth.py` |
+
+## 🧠 Cumulative Knowledge & Episodic Memory
+
+- M1-M8 baseline milestones verified DONE.
+- 85/85 E2E tests passing (100% PASS) across 4 tiers.
+- Live PTaaS audit trade.orionx.nl completed: ops/cyberagency_reports/PTAAS-1794699710-12cf19d9_REPORT.md.
+- Strict Google Gemini Interactions API (v1beta) & zero-deletion rclone copy policy active.
+
+## 📈 Recente Werkboard Historie (`workboard_history.jsonl`)
+
+- `[None]` **None** (`TASK-NODE1-001`) by `hermes`
+- `[None]` **None** (`TASK-NODE2-002`) by `hermes`
+- `[None]` **None** (`TASK-NODE3-003`) by `hermes`
+- `[None]` **None** (`TASK-NODE4-004`) by `hermes`

@@ -1,0 +1,28 @@
+{
+  "tasks": [
+    "TASK-NODE1-001",
+    "TASK-NODE2-002",
+    "TASK-NODE3-003",
+    "TASK-NODE4-004"
+  ],
+  "counts": {
+    "READY": 1,
+    "BACKLOG": 3
+  },
+  "ready": [
+    "TASK-NODE1-001"
+  ],
+  "dep_nodes": {
+    "TASK-NODE1-001": [],
+    "TASK-NODE2-002": [
+      "TASK-NODE1-001"
+    ],
+    "TASK-NODE3-003": [
+      "TASK-NODE1-001"
+    ],
+    "TASK-NODE4-004": [
+      "TASK-NODE2-002",
+      "TASK-NODE3-003"
+    ]
+  }
+}
