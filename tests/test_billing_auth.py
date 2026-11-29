@@ -208,3 +208,73 @@ def test_http_checkout_ignores_client_price_tampering_and_rejects_bad_urls(studi
         headers=headers,
     )
     assert r_bad_url.status_code == 400
+
+
+def test_live_checkout_omits_payment_method_types_and_retries_400_managed_payments(
+    studio_env: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ba = _load_module(APP_DIR / "billing_auth.py", "_unit_billing_auth_mp")
+    live_key = "sk_" + "live_" + "mockunitmp001"
+
+    class _FakeResp:
+        def __init__(self, status: int, body: bytes) -> None:
+            self.status = status
+            self._body = body
+
+        def read(self) -> bytes:
+            return self._body
+
+        def __enter__(self) -> "_FakeResp":
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            return None
+
+    # Case 1: Primary call succeeds without payment_method_types
+    sent_bodies: list[str] = []
+
+    def _ok_urlopen(req: Any, timeout: float = 15) -> _FakeResp:
+        sent_bodies.append(req.data.decode("utf-8"))
+        return _FakeResp(
+            200,
+            json.dumps({"id": "cs_live_mp_ok", "url": "https://checkout.stripe.com/c/pay/cs_live_mp_ok"}).encode(),
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _ok_urlopen)
+    res_ok = ba.create_checkout_session("ten_mp1", "usr_mp1", plan="starter", mode="live", api_key=live_key)
+    assert res_ok["mode"] == "live"
+    assert res_ok["checkout_url"] == "https://checkout.stripe.com/c/pay/cs_live_mp_ok"
+    assert len(sent_bodies) == 1
+    assert "txcd_10103001" in sent_bodies[0]
+    assert "payment_method_types" not in sent_bodies[0]
+
+    # Case 2: Primary HTTP 400 triggers single retry with managed_payments[enabled]=false, no tax_code or payment_method_types
+    retry_bodies: list[str] = []
+
+    def _retry_400_urlopen(req: Any, timeout: float = 15) -> _FakeResp:
+        retry_bodies.append(req.data.decode("utf-8"))
+        if len(retry_bodies) == 1:
+            raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", hdrs=None, fp=None)
+        return _FakeResp(
+            200,
+            json.dumps({"id": "cs_live_mp_fb", "url": "https://checkout.stripe.com/c/pay/cs_live_mp_fb"}).encode(),
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", _retry_400_urlopen)
+    res_fb = ba.create_checkout_session("ten_mp2", "usr_mp2", plan="pro", mode="live", api_key=live_key)
+    assert res_fb["mode"] == "live"
+    assert res_fb["checkout_url"] == "https://checkout.stripe.com/c/pay/cs_live_mp_fb"
+    assert len(retry_bodies) == 2
+    assert "txcd_10103001" in retry_bodies[0]
+    assert "payment_method_types" not in retry_bodies[0]
+    assert "managed_payments%5Benabled%5D=false" in retry_bodies[1]
+    assert "payment_method_types" not in retry_bodies[1]
+    assert "tax_code" not in retry_bodies[1]
+
+    # Case 3: Both primary and retry fail with HTTP 400 -> raises BillingError (fail closed)
+    def _always_400(req: Any, timeout: float = 15) -> _FakeResp:
+        raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", hdrs=None, fp=None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", _always_400)
+    with pytest.raises(ba.BillingError):
+        ba.create_checkout_session("ten_mp3", "usr_mp3", plan="pro", mode="live", api_key=live_key)

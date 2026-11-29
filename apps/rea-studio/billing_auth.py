@@ -680,12 +680,11 @@ def create_checkout_session(
 
     # Live mode: strictly require live key and fail closed on any API error.
     live_key = _resolve_live_stripe_key(api_key)
-    form_fields = {
+    product_tax_code = os.environ.get("STRIPE_PRODUCT_TAX_CODE", "txcd_10103001").strip() or "txcd_10103001"
+    base_fields = {
         "mode": "payment",
         "success_url": success_url,
         "cancel_url": cancel_url,
-        "payment_method_types[0]": "card",
-        "payment_method_types[1]": "ideal",
         "line_items[0][quantity]": "1",
         "line_items[0][price_data][currency]": cur,
         "line_items[0][price_data][unit_amount]": str(amount_cents),
@@ -694,25 +693,46 @@ def create_checkout_session(
         "metadata[user_id]": str(user_id),
         "metadata[plan]": plan_key,
     }
-    encoded = urllib.parse.urlencode(form_fields).encode("utf-8")
-    req = urllib.request.Request(
-        _STRIPE_CHECKOUT_URL,
-        data=encoded,
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {live_key}",
-            "Content-Type": "application/x-www-form-urlencoded",
-        },
-    )
+    form_fields = {
+        **base_fields,
+        "line_items[0][price_data][product_data][tax_code]": product_tax_code,
+    }
+
+    def _post_stripe_checkout(fields: Dict[str, str]) -> Tuple[int, bytes]:
+        encoded = urllib.parse.urlencode(fields).encode("utf-8")
+        req = urllib.request.Request(
+            _STRIPE_CHECKOUT_URL,
+            data=encoded,
+            method="POST",
+            headers={
+                "Authorization": f"Bearer {live_key}",
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            code = getattr(resp, "status", None) or resp.getcode()
+            return int(code), resp.read()
 
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            status_code = getattr(resp, "status", None) or resp.getcode()
-            raw_body = resp.read()
+        status_code, raw_body = _post_stripe_checkout(form_fields)
     except urllib.error.HTTPError as exc:
-        raise BillingError(f"Stripe live API returned HTTP {exc.code}") from exc
+        if exc.code == 400:
+            fallback_fields = {
+                **base_fields,
+                "managed_payments[enabled]": "false",
+            }
+            try:
+                status_code, raw_body = _post_stripe_checkout(fallback_fields)
+            except urllib.error.HTTPError as fallback_exc:
+                raise BillingError(f"Stripe live API returned HTTP {fallback_exc.code}") from fallback_exc
+            except Exception as fallback_exc:
+                raise BillingError(
+                    f"Stripe live API request failed: {type(fallback_exc).__name__}"
+                ) from fallback_exc
+        else:
+            raise BillingError(f"Stripe live API returned HTTP {exc.code}") from exc
     except Exception as exc:
-        raise BillingError(f"Stripe live API request failed: {type(exc).__name__}: {exc}") from exc
+        raise BillingError(f"Stripe live API request failed: {type(exc).__name__}") from exc
 
     if status_code < 200 or status_code >= 300:
         raise BillingError(f"Stripe live API unexpected status {status_code}")

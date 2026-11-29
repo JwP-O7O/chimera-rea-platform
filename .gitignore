@@ -52,3 +52,6 @@ dist/
 build/
 .venv/
 venv/
+
+# Nightly runtime security scan reports
+reports/

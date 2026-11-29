@@ -20,12 +20,14 @@ Production hardening:
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect, status
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 try:
@@ -65,6 +67,11 @@ except ImportError:
         store_tenant_export,
         verify_session_token,
     )
+
+try:
+    from .ui import render_studio_html
+except ImportError:
+    from ui import render_studio_html  # type: ignore[no-redef]
 
 
 def _load_rea_mcp_exporter() -> Any:
@@ -290,6 +297,76 @@ def create_app() -> FastAPI:
         if record is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Export not found")
         return record
+
+    @application.get("/", response_class=HTMLResponse)
+    def studio_home() -> HTMLResponse:
+        return HTMLResponse(content=render_studio_html("app"))
+
+    @application.get("/billing/success", response_class=HTMLResponse)
+    def billing_success_page() -> HTMLResponse:
+        return HTMLResponse(content=render_studio_html("billing_success"))
+
+    @application.get("/billing/cancel", response_class=HTMLResponse)
+    def billing_cancel_page() -> HTMLResponse:
+        return HTMLResponse(content=render_studio_html("billing_cancel"))
+
+    @application.get("/billing/sandbox/checkout/{session_id}", response_class=HTMLResponse)
+    def billing_sandbox_checkout_page(session_id: str) -> HTMLResponse:
+        if os.environ.get("STRIPE_MODE", "sandbox").strip().lower() == "live":
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+        return HTMLResponse(content=render_studio_html("sandbox_checkout"))
+
+    @application.websocket("/ws/telemetry")
+    async def ws_telemetry(websocket: WebSocket) -> None:
+        raw_token = ""
+        auth_header = websocket.headers.get("authorization") or ""
+        if isinstance(auth_header, str) and auth_header.strip():
+            parts = auth_header.strip().split(" ", 1)
+            if len(parts) == 2 and parts[0].lower() == "bearer":
+                raw_token = parts[1].strip()
+        if not raw_token:
+            raw_token = (websocket.query_params.get("token") or "").strip()
+
+        if not raw_token:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Missing bearer token")
+            return
+
+        try:
+            claims = verify_session_token(raw_token)
+        except AuthError:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Invalid or expired token")
+            return
+
+        await websocket.accept()
+        await websocket.send_json(
+            {
+                "type": "telemetry.connected",
+                "service": "rea-studio",
+                "version": "1.0.0",
+                "tenant_id": claims["tenant_id"],
+                "user_id": claims["user_id"],
+            }
+        )
+        try:
+            while True:
+                raw_msg = await websocket.receive_text()
+                is_ping = raw_msg.strip().lower() == "ping"
+                if not is_ping:
+                    try:
+                        parsed = json.loads(raw_msg)
+                        if isinstance(parsed, dict) and str(parsed.get("type", "")).lower() == "ping":
+                            is_ping = True
+                    except Exception:
+                        pass
+                if is_ping:
+                    await websocket.send_json(
+                        {
+                            "type": "telemetry.pong",
+                            "tenant_id": claims["tenant_id"],
+                        }
+                    )
+        except WebSocketDisconnect:
+            return
 
     return application
 
