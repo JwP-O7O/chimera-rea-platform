@@ -1,9 +1,11 @@
-"""CSP-compliant, XSS-safe single-page Web UI for Chimera x REA Studio (NODE-6).
+"""CSP-compliant, XSS-safe Swiss Industrial Telemetry Web UI for Chimera x REA Studio (NODE-6 / NODE-11).
 
-Design & compliance invariants:
+Design & compliance invariants (DESIGN.md):
+- Swiss Industrial Telemetry aesthetic: obsidian surfaces, 1px architectural hairlines, 2px-4px radii.
 - Zero external fonts, CDNs, or third-party scripts/trackers (strict self-hosted CSP).
 - Zero innerHTML usage with dynamic/untrusted data (DOM API createElement/textContent only).
-- Factual product copy & transparent PLAN_PRICES_CENTS pricing (no fabricated claims/reviews).
+- Zero AI-slop clichés (no purple/indigo glows, no emoji icons; inline geometric SVG glyphs only).
+- Brand attribution: OrionX AI (pre-KvK; zero fabricated KvK numbers, testimonials, or fake logos).
 """
 
 from __future__ import annotations
@@ -17,44 +19,58 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Chimera x REA Studio</title>
+  <title>Chimera x REA Studio — OrionX AI</title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --surface: #121826;
-      --surface-2: #192234;
-      --border: #26324a;
-      --text: #e6edf7;
-      --muted: #93a4bf;
-      --accent: #38bdf8;
-      --accent-2: #22c55e;
-      --warn: #f59e0b;
-      --danger: #ef4444;
-      --radius: 12px;
+      --bg-void: #07090e;
+      --bg-panel: #0d111a;
+      --bg-elevated: #141a26;
+      --bg-code: #05070b;
+      --line-subtle: #1c2434;
+      --line-strong: #2c3952;
+      --ink-primary: #edf2fa;
+      --ink-secondary: #97a6bf;
+      --ink-muted: #64748b;
+      --signal-cyan: #06b6d4;
+      --signal-cyan-hover: #22d3ee;
+      --signal-ok: #10b981;
+      --signal-amber: #f59e0b;
+      --signal-err: #ef4444;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --radius: 3px;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
       --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     * { box-sizing: border-box; }
-    body {
+    html, body {
       margin: 0;
+      padding: 0;
+      background-color: var(--bg-void);
+      background-image:
+        linear-gradient(to right, rgba(28, 36, 52, 0.28) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(28, 36, 52, 0.28) 1px, transparent 1px);
+      background-size: 48px 48px;
+      color: var(--ink-primary);
       font-family: var(--sans);
-      background: radial-gradient(circle at top right, #13213c 0%, var(--bg) 52%);
-      color: var(--text);
       line-height: 1.5;
       min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
     }
-    a { color: var(--accent); text-decoration: none; }
+    a { color: var(--signal-cyan); text-decoration: none; }
+    a:hover { color: var(--signal-cyan-hover); text-decoration: underline; }
+    .num { font-variant-numeric: tabular-nums; }
+
     header {
-      border-bottom: 1px solid var(--border);
-      background: rgba(11, 15, 23, 0.9);
+      border-bottom: 1px solid var(--line-subtle);
+      background: rgba(7, 9, 14, 0.94);
       position: sticky;
       top: 0;
-      z-index: 10;
+      z-index: 20;
     }
     .nav {
-      max-width: 1180px;
+      max-width: 1240px;
       margin: 0 auto;
-      padding: 14px 20px;
+      padding: 12px 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -64,181 +80,308 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       font-weight: 700;
-      letter-spacing: 0.02em;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
     }
-    .brand-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--accent);
-      box-shadow: 0 0 12px var(--accent);
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--signal-cyan);
+      background: rgba(6, 182, 212, 0.08);
+      border-radius: var(--radius);
+      color: var(--signal-cyan);
     }
     .nav-status {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
-      font-size: 13px;
     }
-    .pill {
+    .tag {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: var(--radius);
+      background: var(--bg-panel);
+      border: 1px solid var(--line-subtle);
+      color: var(--ink-secondary);
+      font-size: 11px;
       font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.03em;
     }
-    .pill.ok { color: var(--accent-2); border-color: rgba(34, 197, 94, 0.4); }
-    .pill.warn { color: var(--warn); border-color: rgba(245, 158, 11, 0.4); }
+    .tag.ok { color: var(--signal-ok); border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.06); }
+    .tag.warn { color: var(--signal-amber); border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.06); }
+    .tag.accent { color: var(--signal-cyan); border-color: rgba(6, 182, 212, 0.45); }
+
     main {
-      max-width: 1180px;
+      max-width: 1240px;
       margin: 0 auto;
-      padding: 28px 20px 64px;
+      padding: 28px 24px 72px;
       display: grid;
       gap: 20px;
     }
+
     .banner {
-      padding: 14px 18px;
+      padding: 12px 16px;
       border-radius: var(--radius);
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      font-size: 14px;
+      border: 1px solid var(--line-strong);
+      border-left: 3px solid var(--signal-cyan);
+      background: var(--bg-panel);
+      font-size: 13px;
+      font-family: var(--mono);
       display: none;
     }
     .banner.visible { display: block; }
-    .banner.success { border-color: rgba(34, 197, 94, 0.55); background: rgba(34, 197, 94, 0.12); color: #bbf7d0; }
-    .banner.warn { border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.12); color: #fde68a; }
-    .banner.info { border-color: rgba(56, 189, 248, 0.55); background: rgba(56, 189, 248, 0.12); color: #bae6fd; }
+    .banner.success { border-left-color: var(--signal-ok); color: #a7f3d0; }
+    .banner.warn { border-left-color: var(--signal-amber); color: #fde68a; }
+    .banner.info { border-left-color: var(--signal-cyan); color: #cffafe; }
+
     .hero {
-      background: linear-gradient(135deg, rgba(25, 34, 52, 0.92), rgba(18, 24, 38, 0.95));
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 26px;
+      background: var(--bg-panel);
+      border: 1px solid var(--line-subtle);
+      border-radius: var(--radius);
+      display: grid;
+      grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr);
+      overflow: hidden;
     }
-    .hero h1 { margin: 0 0 8px; font-size: 26px; }
-    .hero p { margin: 0 0 16px; color: var(--muted); max-width: 780px; }
-    .caps {
+    @media (max-width: 860px) {
+      .hero { grid-template-columns: 1fr; }
+      .hero-spec { border-left: none !important; border-top: 1px solid var(--line-subtle); }
+    }
+    .hero-main {
+      padding: 28px 30px;
+    }
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--signal-cyan);
+      margin-bottom: 10px;
       display: flex;
-      flex-wrap: wrap;
+      align-items: center;
       gap: 8px;
     }
-    .grid-2 {
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(24px, 3vw, 32px);
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+      font-weight: 700;
+    }
+    .hero p {
+      margin: 0 0 18px;
+      color: var(--ink-secondary);
+      font-size: 14px;
+      max-width: 66ch;
+    }
+    .spec-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .hero-spec {
+      border-left: 1px solid var(--line-subtle);
+      background: var(--bg-code);
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .spec-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line-subtle);
+      gap: 12px;
+    }
+    .spec-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .spec-k { color: var(--ink-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .spec-v { color: var(--ink-primary); font-variant-numeric: tabular-nums; text-align: right; }
+
+    .workspace-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      grid-template-columns: minmax(300px, 0.92fr) minmax(360px, 1.38fr);
       gap: 20px;
     }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 20px;
+    @media (max-width: 920px) {
+      .workspace-grid { grid-template-columns: 1fr; }
     }
-    .card h2 {
-      margin: 0 0 12px;
-      font-size: 17px;
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--line-subtle);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-head {
+      padding: 13px 20px;
+      border-bottom: 1px solid var(--line-subtle);
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 10px;
+      background: rgba(20, 26, 38, 0.55);
+    }
+    .panel-title {
+      margin: 0;
+      font-size: 12px;
+      font-family: var(--mono);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-primary);
+      display: flex;
+      align-items: center;
       gap: 8px;
     }
-    .muted { color: var(--muted); font-size: 13px; }
+    .panel-idx { color: var(--signal-cyan); }
+    .panel-body { padding: 20px; }
+
+    .muted { color: var(--ink-secondary); font-size: 13px; margin-top: 0; }
     label {
       display: block;
-      font-size: 12px;
-      color: var(--muted);
-      margin: 10px 0 4px;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+      margin: 12px 0 5px;
     }
     input, select {
       width: 100%;
       padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--sans);
-      font-size: 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--line-strong);
+      background: var(--bg-code);
+      color: var(--ink-primary);
+      font-family: var(--mono);
+      font-size: 13px;
+      transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease);
     }
     input:focus, select:focus {
-      outline: 2px solid rgba(56, 189, 248, 0.45);
-      border-color: var(--accent);
+      outline: none;
+      border-color: var(--signal-cyan);
+      box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.18);
     }
+
     .btn-row {
       display: flex;
-      gap: 10px;
+      gap: 8px;
       margin-top: 14px;
       flex-wrap: wrap;
     }
     button {
       cursor: pointer;
-      padding: 9px 15px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
+      padding: 8px 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--line-strong);
+      background: var(--bg-elevated);
+      color: var(--ink-primary);
+      font-family: var(--mono);
       font-weight: 600;
-      font-size: 13px;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      transition: border-color 160ms var(--ease), background-color 160ms var(--ease), color 160ms var(--ease), transform 160ms var(--ease);
     }
+    button:hover:not(:disabled) {
+      border-color: var(--signal-cyan);
+      background: #1a2335;
+    }
+    button:active:not(:disabled) { transform: translateY(1px); }
     button.primary {
-      background: var(--accent);
-      color: #06131f;
-      border-color: var(--accent);
+      background: var(--signal-cyan);
+      color: #031318;
+      border-color: var(--signal-cyan);
+    }
+    button.primary:hover:not(:disabled) {
+      background: var(--signal-cyan-hover);
+      border-color: var(--signal-cyan-hover);
     }
     button.danger {
-      border-color: rgba(239, 68, 68, 0.5);
+      border-color: rgba(239, 68, 68, 0.55);
       color: #fecaca;
+      background: rgba(239, 68, 68, 0.08);
     }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.danger:hover:not(:disabled) {
+      border-color: var(--signal-err);
+      background: rgba(239, 68, 68, 0.16);
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
     .tabs {
       display: flex;
       gap: 6px;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
       flex-wrap: wrap;
     }
     .tab.active {
-      background: var(--accent);
-      color: #06131f;
-      border-color: var(--accent);
+      background: var(--signal-cyan);
+      color: #031318;
+      border-color: var(--signal-cyan);
     }
+
     .plans {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
       gap: 10px;
-      margin-top: 10px;
+      margin-top: 12px;
     }
     .plan-card {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
+      background: var(--bg-code);
+      border: 1px solid var(--line-subtle);
+      border-radius: var(--radius);
+      padding: 14px 12px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 8px;
+      gap: 10px;
+      transition: border-color 180ms var(--ease);
+    }
+    .plan-card:hover { border-color: var(--line-strong); }
+    .plan-name {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
     }
     .plan-price {
       font-family: var(--mono);
-      font-size: 18px;
+      font-variant-numeric: tabular-nums;
+      font-size: 20px;
       font-weight: 700;
-      color: var(--accent);
+      color: var(--ink-primary);
+      margin: 4px 0;
     }
+    .plan-desc { font-size: 12px; color: var(--ink-muted); line-height: 1.4; }
+
     .msg {
       margin-top: 10px;
-      font-size: 13px;
-      min-height: 20px;
-      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 12px;
+      min-height: 18px;
+      color: var(--ink-secondary);
     }
     .msg.err { color: #fca5a5; }
-    .msg.ok { color: #86efac; }
+    .msg.ok { color: #6ee7b7; }
+
     .export-list {
       display: grid;
-      gap: 8px;
-      margin-top: 12px;
+      gap: 6px;
+      margin-top: 10px;
       max-height: 240px;
       overflow-y: auto;
     }
@@ -246,37 +389,50 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      font-size: 13px;
-    }
-    pre {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 14px;
-      overflow-x: auto;
-      max-height: 360px;
+      gap: 12px;
+      padding: 9px 12px;
+      border-radius: var(--radius);
+      background: var(--bg-code);
+      border: 1px solid var(--line-subtle);
       font-family: var(--mono);
       font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    pre {
+      background: var(--bg-code);
+      border: 1px solid var(--line-subtle);
+      border-radius: var(--radius);
+      padding: 16px;
+      overflow-x: auto;
+      max-height: 400px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.55;
       color: #dbeafe;
       white-space: pre-wrap;
       word-break: break-word;
+      margin: 0;
     }
     .hidden { display: none !important; }
     footer {
-      max-width: 1180px;
+      max-width: 1240px;
       margin: 0 auto;
-      padding: 0 20px 28px;
-      color: var(--muted);
-      font-size: 12px;
+      padding: 18px 24px 32px;
+      border-top: 1px solid var(--line-subtle);
+      color: var(--ink-muted);
+      font-family: var(--mono);
+      font-size: 11px;
       display: flex;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 10px;
+      letter-spacing: 0.04em;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
@@ -284,14 +440,20 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
   <header>
     <div class="nav">
       <div class="brand">
-        <span class="brand-dot"></span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="2" y="2" width="12" height="12" />
+            <path d="M5 8h6M8 5v6" />
+          </svg>
+        </span>
         <span>Chimera x REA Studio</span>
-        <span class="pill">v1.0.0</span>
+        <span class="tag accent">ORIONX AI</span>
+        <span class="tag num">v1.0.0</span>
       </div>
       <div class="nav-status">
-        <span id="health-pill" class="pill">API: checking</span>
-        <span id="ws-pill" class="pill">Telemetry: signed out</span>
-        <span id="tenant-pill" class="pill hidden"></span>
+        <span id="health-pill" class="tag">API: checking</span>
+        <span id="ws-pill" class="tag">Telemetry: signed out</span>
+        <span id="tenant-pill" class="tag hidden"></span>
         <button id="logout-btn" class="danger hidden" type="button">Sign out</button>
       </div>
     </div>
@@ -301,96 +463,116 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
     <div id="view-banner" class="banner" role="status"></div>
 
     <section class="hero">
-      <h1>Deterministic Agent Environment &amp; Contract Export Studio</h1>
-      <p>
-        Inspect web targets and repositories to produce deterministic <strong>AGENTS.md</strong>,
-        <strong>.cursorrules</strong>, <strong>OpenAPI 3.1</strong> contracts, Lazy MCP configurations,
-        and SHA-256 Chimera verification evidence inside an isolated multi-tenant workspace.
-      </p>
-      <div class="caps">
-        <span class="pill">AGENTS.md</span>
-        <span class="pill">.cursorrules</span>
-        <span class="pill">OpenAPI 3.1</span>
-        <span class="pill">Lazy MCP Config</span>
-        <span class="pill">SHA-256 Chimera Evidence</span>
-        <span class="pill">SSRF-Hardened Pipeline</span>
+      <div class="hero-main">
+        <div class="eyebrow">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <polygon points="8,1 15,8 8,15 1,8" />
+          </svg>
+          <span>CHIMERA FRAMEWORK // CONTRACT &amp; AGENT ENVIRONMENT STUDIO</span>
+        </div>
+        <h1>Deterministic Agent Blueprints &amp; Verifiable API Contracts</h1>
+        <p>
+          Inspect live HTTPS targets and repositories through an SSRF-hardened pipeline to emit
+          <strong>AGENTS.md</strong>, <strong>.cursorrules</strong>, <strong>OpenAPI 3.1</strong> schemas,
+          Lazy MCP configs, and SHA-256 Chimera verification evidence inside an isolated multi-tenant workspace.
+        </p>
+        <div class="spec-tags">
+          <span class="tag">AGENTS.md</span>
+          <span class="tag">.cursorrules</span>
+          <span class="tag">OpenAPI 3.1</span>
+          <span class="tag">Lazy MCP (0 idle tokens)</span>
+          <span class="tag">SHA-256 Chimera Evidence</span>
+        </div>
+      </div>
+      <div class="hero-spec" aria-label="Runtime Specification">
+        <div class="spec-row"><span class="spec-k">Framework</span><span class="spec-v">Chimera</span></div>
+        <div class="spec-row"><span class="spec-k">Operator</span><span class="spec-v">OrionX AI</span></div>
+        <div class="spec-row"><span class="spec-k">Auth</span><span class="spec-v">scrypt + HS256 JWT</span></div>
+        <div class="spec-row"><span class="spec-k">Billing</span><span class="spec-v">Stripe Managed (EUR)</span></div>
+        <div class="spec-row"><span class="spec-k">Telemetry</span><span class="spec-v">WSS / JWT-Gated</span></div>
       </div>
     </section>
 
-    <section class="grid-2">
-      <div class="card" id="auth-card">
-        <h2>
-          <span>Workspace Access</span>
-          <span id="auth-mode-label" class="pill">Sign in or Register</span>
-        </h2>
-        <div class="tabs">
-          <button id="tab-login" class="tab active" type="button">Sign in</button>
-          <button id="tab-register" class="tab" type="button">Create workspace</button>
+    <section class="workspace-grid">
+      <div class="panel" id="auth-card">
+        <div class="panel-head">
+          <h2 class="panel-title"><span class="panel-idx">01 //</span> Workspace Access</h2>
+          <span id="auth-mode-label" class="tag">Bearer JWT</span>
         </div>
-        <form id="auth-form">
-          <div id="workspace-field" class="hidden">
-            <label for="workspace-input">Workspace name</label>
-            <input id="workspace-input" type="text" placeholder="OrionX Engineering" autocomplete="organization" />
+        <div class="panel-body">
+          <div class="tabs">
+            <button id="tab-login" class="tab active" type="button">Sign in</button>
+            <button id="tab-register" class="tab" type="button">Create workspace</button>
           </div>
-          <label for="email-input">Work email</label>
-          <input id="email-input" type="email" required placeholder="engineer@company.nl" autocomplete="email" />
-          <label for="password-input">Password (minimum 8 characters)</label>
-          <input id="password-input" type="password" required minlength="8" autocomplete="current-password" />
+          <form id="auth-form">
+            <div id="workspace-field" class="hidden">
+              <label for="workspace-input">Workspace name</label>
+              <input id="workspace-input" type="text" placeholder="OrionX AI Engineering" autocomplete="organization" />
+            </div>
+            <label for="email-input">Work email</label>
+            <input id="email-input" type="email" required placeholder="engineer@company.nl" autocomplete="email" />
+            <label for="password-input">Password (min 8 chars)</label>
+            <input id="password-input" type="password" required minlength="8" autocomplete="current-password" />
+            <div class="btn-row">
+              <button id="auth-submit" class="primary" type="submit">Sign in</button>
+            </div>
+          </form>
+          <div id="auth-msg" class="msg" role="alert"></div>
+        </div>
+      </div>
+
+      <div class="panel" id="billing-card">
+        <div class="panel-head">
+          <h2 class="panel-title"><span class="panel-idx">02 //</span> Entitlements &amp; Checkout</h2>
+          <span id="plan-pill" class="tag">Plan: guest</span>
+        </div>
+        <div class="panel-body">
+          <p class="muted" id="billing-summary">
+            Sign in to inspect tenant entitlements or launch a Stripe Checkout session. Prices are enforced server-side in integer EUR cents.
+          </p>
+          <div class="plans" id="plans-grid"></div>
+          <div id="billing-msg" class="msg" role="alert"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="export-card">
+      <div class="panel-head">
+        <h2 class="panel-title"><span class="panel-idx">03 //</span> Contract Export Engine</h2>
+        <span class="tag">POST /api/exports</span>
+      </div>
+      <div class="panel-body">
+        <p class="muted">
+          Enter a public HTTPS target URL (e.g. <code>https://orionx.nl</code>) to run the SSRF-hardened inspection pipeline and persist verifiable artifacts scoped strictly to your tenant.
+        </p>
+        <form id="export-form">
+          <label for="target-input">Target HTTPS URL</label>
+          <input id="target-input" type="text" placeholder="https://orionx.nl" required />
           <div class="btn-row">
-            <button id="auth-submit" class="primary" type="submit">Sign in</button>
+            <button id="export-submit" class="primary" type="submit">Run Export Pipeline</button>
+            <button id="refresh-exports-btn" type="button">Refresh History</button>
           </div>
         </form>
-        <div id="auth-msg" class="msg" role="alert"></div>
-      </div>
+        <div id="export-msg" class="msg" role="alert"></div>
 
-      <div class="card" id="billing-card">
-        <h2>
-          <span>Subscription &amp; Self-Serve Checkout</span>
-          <span id="plan-pill" class="pill">Plan: guest</span>
-        </h2>
-        <p class="muted" id="billing-summary">
-          Sign in to view tenant entitlements or start a Stripe Checkout session. Prices are enforced server-side in EUR.
-        </p>
-        <div class="plans" id="plans-grid"></div>
-        <div id="billing-msg" class="msg" role="alert"></div>
-      </div>
-    </section>
-
-    <section class="card" id="export-card">
-      <h2>
-        <span>Export Studio</span>
-        <span class="pill">POST /api/exports</span>
-      </h2>
-      <p class="muted">
-        Enter a public HTTPS target URL (e.g. <code>https://orionx.nl</code>) to generate verifiable agent artifacts scoped strictly to your tenant.
-      </p>
-      <form id="export-form">
-        <label for="target-input">Target URL</label>
-        <input id="target-input" type="text" placeholder="https://orionx.nl" required />
-        <div class="btn-row">
-          <button id="export-submit" class="primary" type="submit">Run Export Pipeline</button>
-          <button id="refresh-exports-btn" type="button">Refresh History</button>
+        <div id="export-history-wrap" class="hidden">
+          <label>Tenant Export History</label>
+          <div id="export-list" class="export-list"></div>
         </div>
-      </form>
-      <div id="export-msg" class="msg" role="alert"></div>
 
-      <div id="export-history-wrap" class="hidden">
-        <label>Tenant Export History</label>
-        <div id="export-list" class="export-list"></div>
-      </div>
-
-      <div id="export-viewer" class="hidden" style="margin-top: 16px;">
-        <div class="tabs" id="artifact-tabs"></div>
-        <div class="btn-row" style="margin-top: 0; margin-bottom: 10px;">
-          <button id="download-artifact-btn" type="button">Download Active Artifact</button>
+        <div id="export-viewer" class="hidden" style="margin-top: 18px;">
+          <div class="tabs" id="artifact-tabs"></div>
+          <div class="btn-row" style="margin-top: 0; margin-bottom: 10px;">
+            <button id="download-artifact-btn" type="button">Download Active Artifact</button>
+          </div>
+          <pre id="artifact-pre"></pre>
         </div>
-        <pre id="artifact-pre"></pre>
       </div>
     </section>
   </main>
 
   <footer>
-    <span>Chimera x REA Studio &mdash; OrionX AI Technologies</span>
+    <span>CHIMERA x REA STUDIO // ORIONX AI</span>
     <span><a href="/">Studio Home</a> &middot; <a href="/health">Health JSON</a></span>
   </footer>
 
@@ -442,13 +624,13 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
       function showViewBanner() {
         const banner = el("view-banner");
         if (INITIAL_VIEW === "billing_success") {
-          banner.textContent = "Stripe Checkout completed. Refreshing your workspace subscription entitlements.";
+          banner.textContent = "STRIPE CHECKOUT COMPLETE // Refreshing workspace subscription entitlements.";
           banner.className = "banner visible success";
         } else if (INITIAL_VIEW === "billing_cancel") {
-          banner.textContent = "Checkout was canceled. No charge was made; you can select a plan below whenever ready.";
+          banner.textContent = "CHECKOUT CANCELED // No charge made. Select a plan below whenever ready.";
           banner.className = "banner visible warn";
         } else if (INITIAL_VIEW === "sandbox_checkout") {
-          banner.textContent = "Sandbox checkout preview active. In live production mode, checkout redirects directly to Stripe.";
+          banner.textContent = "SANDBOX PREVIEW // Live mode redirects directly to checkout.stripe.com.";
           banner.className = "banner visible info";
         }
       }
@@ -476,10 +658,10 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
         try {
           const data = await apiFetch("/health");
           pill.textContent = "API: " + (data.status || "ok");
-          pill.className = "pill ok";
+          pill.className = "tag ok";
         } catch (err) {
           pill.textContent = "API: unreachable";
-          pill.className = "pill warn";
+          pill.className = "tag warn";
         }
       }
 
@@ -491,7 +673,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
         }
         const pill = el("ws-pill");
         pill.textContent = "Telemetry: signed out";
-        pill.className = "pill";
+        pill.className = "tag";
       }
 
       function connectTelemetry() {
@@ -506,7 +688,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
           telemetrySocket = new WebSocket(wsUrl);
         } catch (_) {
           pill.textContent = "Telemetry: unavailable";
-          pill.className = "pill warn";
+          pill.className = "tag warn";
           return;
         }
         telemetrySocket.addEventListener("message", function (ev) {
@@ -514,7 +696,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
             const msg = JSON.parse(ev.data);
             if (msg.type === "telemetry.connected") {
               pill.textContent = "Telemetry: live (" + (msg.tenant_id || "tenant") + ")";
-              pill.className = "pill ok";
+              pill.className = "tag ok";
             }
           } catch (_) {}
         });
@@ -529,7 +711,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
           if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
           if (getToken()) {
             pill.textContent = "Telemetry: closed";
-            pill.className = "pill warn";
+            pill.className = "tag warn";
           }
         });
       }
@@ -542,13 +724,14 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
           card.className = "plan-card";
 
           const top = document.createElement("div");
-          const title = document.createElement("strong");
+          const title = document.createElement("div");
+          title.className = "plan-name";
           title.textContent = plan.name;
           const price = document.createElement("div");
-          price.className = "plan-price";
+          price.className = "plan-price num";
           price.textContent = plan.price;
           const desc = document.createElement("div");
-          desc.className = "muted";
+          desc.className = "plan-desc";
           desc.textContent = plan.desc;
           top.appendChild(title);
           top.appendChild(price);
@@ -604,7 +787,8 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
           tenantPill.classList.add("hidden");
           logoutBtn.classList.add("hidden");
           planPill.textContent = "Plan: guest";
-          billingSummary.textContent = "Sign in to view tenant entitlements or start a Stripe Checkout session. Prices are enforced server-side in EUR.";
+          planPill.className = "tag";
+          billingSummary.textContent = "Sign in to inspect tenant entitlements or launch a Stripe Checkout session. Prices are enforced server-side in integer EUR cents.";
           el("export-history-wrap").classList.add("hidden");
           disconnectTelemetry();
           return;
@@ -616,7 +800,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
           tenantPill.classList.remove("hidden");
           logoutBtn.classList.remove("hidden");
           planPill.textContent = "Plan: " + (sub.plan || "free") + " [" + (sub.subscription_status || "inactive") + "]";
-          planPill.className = sub.subscription_status === "active" ? "pill ok" : "pill";
+          planPill.className = sub.subscription_status === "active" ? "tag ok" : "tag";
           billingSummary.textContent = "Tenant " + (sub.tenant_id || "") + " — entitlement status: " + (sub.entitlement_status || "inactive") + ".";
           connectTelemetry();
           await refreshExports();
@@ -676,7 +860,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
             const row = document.createElement("div");
             row.className = "export-item";
             const info = document.createElement("span");
-            info.textContent = (item.target || "target") + " — " + (item.created_at || "");
+            info.textContent = (item.target || "target") + " // " + (item.created_at || "");
             const btn = document.createElement("button");
             btn.type = "button";
             btn.textContent = "Inspect";
