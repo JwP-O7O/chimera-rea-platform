@@ -1,0 +1,11 @@
+[Unit]
+Description=Run REA Studio Spoor B Nightly Security Attestation Daily at 03:15 UTC
+Requires=rea-studio-nightly-scan.service
+
+[Timer]
+OnCalendar=*-*-* 03:15:00 UTC
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

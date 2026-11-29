@@ -120,6 +120,7 @@ def run_check_cycle(
     *,
     dry_run: bool = True,
     compose_file: str = DEFAULT_COMPOSE_FILE,
+    env_file: str = "",
     heal_cmd: list[str] | None = None,
     timeout: float = 5.0,
     restart_wait: float = 2.0,
@@ -148,7 +149,12 @@ def run_check_cycle(
         emit_alert(event, webhook_url=wh, telegram_token=tg_tok, telegram_chat_id=tg_cid, opener=opener)
         return {"healthy": False, "action": "dry_run_restart", "initial": initial, "post_restart": None}
 
-    cmd = heal_cmd or ["docker", "compose", "-f", compose_file, "restart", "rea-studio"]
+    default_heal_cmd = (
+        ["docker", "compose", "--env-file", env_file, "-f", compose_file, "up", "-d", "rea-studio"]
+        if env_file
+        else ["docker", "compose", "-f", compose_file, "restart", "rea-studio"]
+    )
+    cmd = heal_cmd or default_heal_cmd
     run_fn = runner or subprocess.run
     try:
         proc = run_fn(cmd, capture_output=True, text=True, timeout=60)
@@ -207,6 +213,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Docker Compose file used when --heal is enabled",
     )
     parser.add_argument(
+        "--env-file",
+        default=os.environ.get("REA_WATCHDOG_ENV_FILE", ""),
+        help="Optional Docker Compose env file used when --heal is enabled",
+    )
+    parser.add_argument(
         "--heal",
         action="store_true",
         help="Execute restart command on failure (omitted = safe dry-run)",
@@ -220,6 +231,7 @@ def main(argv: list[str] | None = None) -> int:
             args.url,
             dry_run=not args.heal,
             compose_file=args.compose_file,
+            env_file=args.env_file,
         )
         print(json.dumps(res, indent=2, sort_keys=True))
         return 0 if res["healthy"] else 1

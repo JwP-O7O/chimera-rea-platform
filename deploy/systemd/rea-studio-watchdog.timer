@@ -1,0 +1,12 @@
+[Unit]
+Description=Run REA Studio Health Watchdog Every 5 Minutes
+Requires=rea-studio-watchdog.service
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

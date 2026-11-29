@@ -11,7 +11,8 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 OUTPUT_DIR="reports/nightly"
 DOMAIN="studio.orionx.nl"
 NGINX_CONF=""
-IMAGE="rea-studio:latest"
+IMAGE="chimera/rea-studio:mvp"
+RUNTIME_ENV_DIR=""
 CERT_PATH=""
 CERT_WARN_DAYS="14"
 MODE="live"
@@ -29,6 +30,7 @@ Options:
   --image <image>         Container image for CVE scan (default: rea-studio:latest)
   --cert-path <path>      Optional local PEM certificate path for TLS expiry check
   --cert-warn-days <n>    Alert threshold in days for TLS expiry (default: 14)
+  --runtime-env-dir <dir> Audit .env* files under <dir> for strict 0600 permissions
   --offline               Run fully offline without network, docker, or live host probes
   --dry-run               Alias for offline dry-run mode (no live probes)
   --watchdog-summary      Print concise single-line JSON summary to stdout
@@ -66,6 +68,11 @@ while [[ $# -gt 0 ]]; do
         --cert-warn-days)
             [[ $# -ge 2 ]] || { echo "Error: --cert-warn-days requires a value" >&2; exit 2; }
             CERT_WARN_DAYS="$2"
+            shift 2
+            ;;
+        --runtime-env-dir)
+            [[ $# -ge 2 ]] || { echo "Error: --runtime-env-dir requires a value" >&2; exit 2; }
+            RUNTIME_ENV_DIR="$2"
             shift 2
             ;;
         --offline)
@@ -115,7 +122,8 @@ exec python3 - \
     "${CERT_WARN_DAYS}" \
     "${MODE}" \
     "${OFFLINE}" \
-    "${WATCHDOG_SUMMARY}" <<'PYEOF'
+    "${WATCHDOG_SUMMARY}" \
+    "${RUNTIME_ENV_DIR}" <<'PYEOF'
 import datetime as dt
 import json
 import os
@@ -137,7 +145,8 @@ from typing import Any
     mode,
     offline_flag,
     watchdog_summary_flag,
-) = sys.argv[1:10]
+    runtime_env_dir_arg,
+) = sys.argv[1:11]
 
 offline = offline_flag == "1"
 watchdog_summary = watchdog_summary_flag == "1"
@@ -657,10 +666,73 @@ def check_host_posture() -> dict[str, Any]:
     }
 
 
+def check_runtime_env_perms() -> dict[str, Any]:
+    target_dir_str = runtime_env_dir_arg.strip()
+    if not target_dir_str:
+        if offline:
+            return {
+                "checked_files": [],
+                "insecure_files": [],
+                "reason": "offline_mode",
+                "status": "skipped",
+            }
+        default_dir = Path("/root/orionx/runtime")
+        if not default_dir.is_dir():
+            return {
+                "checked_files": [],
+                "insecure_files": [],
+                "reason": "runtime_dir_absent",
+                "status": "skipped",
+            }
+        target_dir = default_dir
+    else:
+        target_dir = Path(target_dir_str)
+        if not target_dir.is_dir():
+            return {
+                "checked_files": [],
+                "insecure_files": [],
+                "reason": "runtime_dir_not_found",
+                "status": "skipped",
+            }
+
+    checked: list[dict[str, Any]] = []
+    insecure: list[dict[str, Any]] = []
+    for path in sorted(target_dir.rglob(".env*")):
+        if not path.is_file() or path.is_symlink():
+            continue
+        if path.name.endswith(".example"):
+            continue
+        mode_oct = f"{path.stat().st_mode & 0o777:04o}"
+        entry = {"mode": mode_oct, "path": str(path)}
+        checked.append(entry)
+        if mode_oct != "0600":
+            insecure.append(entry)
+            add_alert(
+                "runtime_env_perms",
+                "warn",
+                "runtime_env_insecure_permissions",
+                f"Runtime env file {path} has mode {mode_oct}; expected 0600.",
+            )
+
+    if insecure:
+        status = "warn"
+    elif checked:
+        status = "ok"
+    else:
+        status = "skipped"
+    return {
+        "checked_files": checked,
+        "insecure_files": insecure,
+        "reason": None if checked else "no_env_files_found",
+        "status": status,
+    }
+
+
 checks = {
     "container_cve": check_container_cve(),
     "host_posture": check_host_posture(),
     "nginx_headers": check_nginx_headers(),
+    "runtime_env_perms": check_runtime_env_perms(),
     "tls_cert": check_tls_cert(),
 }
 

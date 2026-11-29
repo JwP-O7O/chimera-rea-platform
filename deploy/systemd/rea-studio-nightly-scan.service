@@ -1,0 +1,10 @@
+[Unit]
+Description=REA Studio Spoor B Nightly Security Attestation & Drive Sync
+After=network-online.target docker.service nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/root/orionx/projects/chimera-rea-platform
+ExecStart=/usr/bin/python3 /root/orionx/projects/chimera-rea-platform/deploy/ops/nightly_attestation_runner.py --output-dir /root/orionx/runtime/rea-studio/reports/nightly --nginx-conf /etc/nginx/sites-enabled/studio.orionx.nl --image chimera/rea-studio:mvp --sync-drive

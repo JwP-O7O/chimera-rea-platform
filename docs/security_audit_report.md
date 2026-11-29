@@ -147,3 +147,13 @@ ze wachten op expliciet akkoord van JwP:
 ---
 *Rapport bijgewerkt 2026-11-28. Geen credentials of tokens in dit document;
 gevoelige waarden altijd [REDACTED].*
+## 7. Uitgevoerde Vervolgstappen — Sprint 3 (2026-11-29)
+
+Na expliciet akkoord van JwP zijn alle geplande vervolgstappen uit §6 uitgevoerd en geverifieerd zonder de 5 harde regels uit §4 te schenden (geen wijzigingen aan `sshd_config`, `sudoers`, UFW, `.lock`-rechten of lopende services):
+
+1. **§6.1 Nginx shared security-headers snippet:** `deploy/nginx/snippets/rea-studio-security-headers.conf` aangemaakt en geïnstalleerd onder `/etc/nginx/snippets/rea-studio-security-headers.conf` (`nginx -t` groen).
+2. **§6.2 `/ws/telemetry` JWT-authenticatie:** Geïmplementeerd in `apps/rea-studio/main.py` (`NODE-6`); ongeauthenticeerde verbindingen worden gesloten met WebSocket-code `1008` (`WS_1008_POLICY_VIOLATION`).
+3. **§6.3 Runtime `.env` `0600`-audit:** `/root/orionx/runtime/rea-studio/.env` geverifieerd op `0600` én als geautomatiseerde read-only check (`runtime_env_perms`) toegevoegd aan `apps/rea-studio/security/scan_wrapper.sh`.
+4. **§6.4 `journald` schijfruimte-cap:** Geverifieerd actief via `/etc/systemd/journald.conf.d/99-size-limit.conf` (`SystemMaxUse=200M`, `MaxRetentionSec=14day`).
+5. **§6.5 Off-host AES-256 GPG configuratieback-up:** `deploy/ops/encrypted_config_backup.py` geïmplementeerd (exclusief SSH/TLS-privésleutels, met automatische round-trip decryptie-SHA-256-verificatie) en eerste versleutelde bundel (`37` bestanden, `roundtrip_verified: true`) via zero-deletion `rclone copy --update` geüpload naar `Gdrive:90_KLUIZEN_VERSLEUTELD/vps_config_backups/`.
+6. **§6.6 Kernel `send_redirects=0`:** Geactiveerd via `/etc/sysctl.d/99-zz-orionx-hardening.conf` en live geverifieerd (`net.ipv4.conf.all.send_redirects = 0`, `net.ipv4.conf.default.send_redirects = 0`).

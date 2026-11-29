@@ -1,0 +1,11 @@
+[Unit]
+Description=REA Studio Production Health Watchdog (Auto-Heal)
+After=network-online.target docker.service nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/root/orionx/projects/chimera-rea-platform
+EnvironmentFile=-/root/orionx/runtime/rea-studio/.env
+ExecStart=/usr/bin/python3 /root/orionx/projects/chimera-rea-platform/deploy/ops/watchdog_template.py --once --heal --url https://studio.orionx.nl/health --compose-file /root/orionx/projects/chimera-rea-platform/deploy/docker-compose.yml --env-file /root/orionx/runtime/rea-studio/.env
